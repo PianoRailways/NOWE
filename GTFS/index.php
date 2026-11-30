@@ -80,7 +80,7 @@ $formattedDate = strlen($date) === 8 ? substr($date, 0, 4) . '-' . substr($date,
 <header id="app-header">
     <div id="header-left">
         <button id="btn-menu-toggle" type="button" title="Menü öffnen" aria-label="Menü öffnen" aria-expanded="false">☰</button>
-        <button id="btn-home" title="Startseite" onclick="window.location='../'">⌂ Home</button>
+        <button id="btn-home" title="Startseite" onclick="window.location='../'">⌂</button>
     </div>
     <div id="header-center">
         <span id="live-clock" title="Suche zurücksetzen" onclick="window.location.href = window.location.pathname"></span>
