@@ -41,7 +41,6 @@
     padding: calc(8px + env(safe-area-inset-top)) 14px env(safe-area-inset-bottom);
     background: var(--header-bg, #061030);
     border-right: 1px solid rgba(255,255,255,0.14);
-    box-shadow: 8px 0 24px rgba(0,0,0,0.35);
     transform: translateX(-100%);
     transition: transform 0.2s ease;
     overflow-y: auto;
@@ -50,6 +49,7 @@
 
 #menu-sidebar.active {
     transform: translateX(0);
+    box-shadow: 8px 0 24px rgba(0,0,0,0.35);
 }
 
 .menu-header {
