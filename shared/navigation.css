@@ -95,3 +95,9 @@
     background: rgba(255,255,255,0.12);
     outline: none;
 }
+
+/* Header: linke und rechte Seite gleich breit, damit die Uhr exakt mittig sitzt */
+#app-header #header-left,
+#app-header #header-right { flex: 1 1 0; }
+#app-header #header-right { justify-content: flex-end; }
+#app-header #header-center { flex: 0 0 auto; }
