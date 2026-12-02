@@ -117,12 +117,14 @@ function displayTime(value) {
     return match ? match[1] : time || '–';
 }
 
-// Perron weglassen, nur das Gleis zeigen ("5:9" wird "9"). Antippen zeigt den vollen Wert kurz an.
+// Kundentext des Gleises zeigen (12D-F statt intern 6:32). Ohne Kundentext nur das Gleis ohne Perron ("5:9" wird "9").
+// Antippen zeigt den internen Wert (Perron:Gleis) kurz an.
 const TRACK_REVEAL_MS = 4000;
-function trackMarkup(value, className = '') {
+function trackMarkup(value, label = '', className = '') {
     if (!value) return '–';
     const full = escapeHtml(value);
-    const short = escapeHtml(value.includes(':') ? value.split(':').slice(1).join(':') : value);
+    const fallback = value.includes(':') ? value.split(':').slice(1).join(':') : value;
+    const short = escapeHtml(label || fallback);
     return `<span class="vt-track ${className}" data-short="${short}" data-full="${full}">${short}</span>`;
 }
 
@@ -171,7 +173,7 @@ function detailLines(details) {
         const valueClass = from.includes(':') && to.includes(':') && fromPlatform && toPlatform
             ? (fromPlatform === toPlatform ? 'vt-track-same-platform' : 'vt-track-platform-changed')
             : '';
-        lines.push(`Gleis ${stopReferenceMarkup(change.stop)}: ${trackMarkup(from)} → ${trackMarkup(to, valueClass)}`);
+        lines.push(`Gleis ${stopReferenceMarkup(change.stop)}: ${trackMarkup(from, change.from_label)} → ${trackMarkup(to, change.to_label, valueClass)}`);
     }
     return lines.length ? lines : ['Keine Einzeldifferenzen verfügbar.'];
 }
