@@ -139,31 +139,36 @@ function revealTrack(element) {
     }, TRACK_REVEAL_MS);
 }
 
-function detailLines(details) {
-    if (!details) return ['Detaildaten fehlen – bitte den GTFS-Import mit Detaildaten ausführen.'];
-    const lines = [];
-    for (const stop of details.stops?.removed || []) {
-        lines.push(`Halt entfällt: ${stopReferenceMarkup(stop)}`);
-    }
-    for (const stop of details.stops?.added || []) {
-        lines.push(`Zusätzlicher Halt: ${stopReferenceMarkup(stop)}`);
-    }
+const toMinutes = (value) => {
+    const match = String(value ?? '').match(/^(\d+):(\d{2})/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
+
+// Eine Zeitzelle: unverändert nur die Zeit, bei Änderung altes durchgestrichen und neues.
+// Ist die neue Zeit früher, steht sie oben, ist sie später, steht sie unten.
+function timeCell(from, to) {
+    const before = displayTime(from);
+    const after = displayTime(to);
+    if (before === after) return `<td class="vt-time">${escapeHtml(before)}</td>`;
+    const oldHtml = `<del class="vt-time-old">${escapeHtml(before)}</del>`;
+    const newHtml = `<strong class="vt-time-new">${escapeHtml(after)}</strong>`;
+    const earlier = toMinutes(to) !== null && toMinutes(from) !== null && toMinutes(to) < toMinutes(from);
+    return `<td class="vt-time vt-time-changed">${earlier ? newHtml + oldHtml : oldHtml + newHtml}</td>`;
+}
+
+function tableRows(details) {
+    const rows = [];
+    const row = (kind, stop, cells) => rows.push(`<tr><td class="vt-kind">${kind}</td><td class="vt-stop">${stopReferenceMarkup(stop)}</td>${cells}</tr>`);
+    const wide = (html) => `<td class="vt-wide" colspan="2">${html}</td>`;
+    for (const stop of details.stops?.removed || []) row('Halt entfällt', stop, wide('–'));
+    for (const stop of details.stops?.added || []) row('Zusätzlicher Halt', stop, wide('–'));
     for (const change of details.stops?.flags || []) {
-        lines.push(`Einstiegs-/Ausstiegsregel ${stopReferenceMarkup(change.stop)}: ${escapeHtml(change.from || '–')} → ${escapeHtml(change.to || '–')}`);
+        row('Ein-/Ausstieg', change.stop, wide(`${escapeHtml(change.from || '–')} → ${escapeHtml(change.to || '–')}`));
     }
     for (const change of details.times || []) {
-        const times = [];
-        const fromArrival = displayTime(change.from_arrival);
-        const toArrival = displayTime(change.to_arrival);
-        const fromDeparture = displayTime(change.from_departure);
-        const toDeparture = displayTime(change.to_departure);
-        if (fromArrival !== toArrival) {
-            times.push(`Ankunft ${escapeHtml(fromArrival)} → ${escapeHtml(toArrival)}`);
-        }
-        if (fromDeparture !== toDeparture) {
-            times.push(`Abfahrt ${escapeHtml(fromDeparture)} → ${escapeHtml(toDeparture)}`);
-        }
-        if (times.length) lines.push(`Zeiten ${stopReferenceMarkup(change.stop)}: ${times.join(', ')}`);
+        if (displayTime(change.from_arrival) === displayTime(change.to_arrival)
+            && displayTime(change.from_departure) === displayTime(change.to_departure)) continue;
+        row('Zeit', change.stop, timeCell(change.from_arrival, change.to_arrival) + timeCell(change.from_departure, change.to_departure));
     }
     for (const change of details.tracks || []) {
         const from = change.from || '';
@@ -173,18 +178,25 @@ function detailLines(details) {
         const valueClass = from.includes(':') && to.includes(':') && fromPlatform && toPlatform
             ? (fromPlatform === toPlatform ? 'vt-track-same-platform' : 'vt-track-platform-changed')
             : '';
-        lines.push(`Gleis ${stopReferenceMarkup(change.stop)}: ${trackMarkup(from, change.from_label)} → ${trackMarkup(to, change.to_label, valueClass)}`);
+        row('Gleis', change.stop, wide(`${trackMarkup(from, change.from_label)} → ${trackMarkup(to, change.to_label, valueClass)}`));
     }
-    return lines.length ? lines : ['Keine Einzeldifferenzen verfügbar.'];
+    return rows;
 }
 
 function renderDifference(day, date, soll) {
     if (!day || day.kind === 'soll') return '';
-    const lines = detailLines(day.details);
-    return `<section class="vt-difference">
-        <h3>Abweichungen am ${escapeHtml(date.split('-').reverse().join('.'))} (${escapeHtml(day.sjyid)})</h3>
+    const title = `<h3>Abweichungen am ${escapeHtml(date.split('-').reverse().join('.'))} (${escapeHtml(day.sjyid)})</h3>`;
+    if (!day.details) {
+        return `<section class="vt-difference">${title}<p>Detaildaten fehlen, bitte den GTFS-Import mit Detaildaten ausführen.</p></section>`;
+    }
+    const rows = tableRows(day.details);
+    if (!rows.length) return `<section class="vt-difference">${title}<p>Keine Einzeldifferenzen verfügbar.</p></section>`;
+    return `<section class="vt-difference">${title}
         <p>Verglichen mit der Soll-Signatur von ${escapeHtml(soll || 'unbekannter SJYID')}:</p>
-        <ul>${lines.map((line) => `<li>${line}</li>`).join('')}</ul>
+        <table class="vt-table">
+            <thead><tr><th>Art</th><th>Betriebsstelle</th><th>Ankunft</th><th>Abfahrt</th></tr></thead>
+            <tbody>${rows.join('')}</tbody>
+        </table>
     </section>`;
 }
 

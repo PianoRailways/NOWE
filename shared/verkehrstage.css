@@ -124,8 +124,33 @@ a.vt-day:focus-visible { outline: 2px solid var(--sbb-orange); outline-offset: 2
 }
 .vt-difference h3 { margin: 0 0 6px; font-size: 1em; }
 .vt-difference p { margin: 0; color: var(--text-via); }
-.vt-difference ul { margin: 6px 0 0; padding-left: 20px; }
-.vt-difference li { margin-top: 3px; overflow-wrap: anywhere; }
+/* Abweichungen als Tabelle */
+.vt-table {
+    width: 100%;
+    margin-top: 8px;
+    border-collapse: collapse;
+    font-size: .95em;
+}
+.vt-table th {
+    padding: 4px 6px;
+    text-align: left;
+    font-weight: 600;
+    font-size: .85em;
+    color: var(--text-via);
+    border-bottom: 1px solid var(--border);
+}
+.vt-table td {
+    padding: 5px 6px;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border);
+}
+.vt-table tr:last-child td { border-bottom: 0; }
+.vt-kind { color: var(--text-via); white-space: nowrap; }
+.vt-stop { overflow-wrap: anywhere; }
+.vt-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vt-time-changed { line-height: 1.35; }
+.vt-time-old { display: block; color: var(--text-dim); }
+.vt-time-new { display: block; font-weight: 700; }
 .vt-track { cursor: default; }
 .vt-track-same-platform,
 .vt-track-platform-changed {
