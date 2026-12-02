@@ -277,9 +277,28 @@ try {
         $days[] = ['date' => fmt($d), 'sjyid' => $pick, 'kind' => $kind, 'details' => $differences];
     }
 
+    // Klartextnamen aller Halte, die in den Abweichungen vorkommen (Tabelle stop_names, ältere Datenbanken haben sie nicht)
+    $names = [];
+    if ((bool)$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stop_names'")->fetchColumn()) {
+        $ids = [];
+        foreach ($days as $day) {
+            $d = $day['details'] ?? null;
+            if (!$d) continue;
+            foreach (array_merge($d['stops']['added'] ?? [], $d['stops']['removed'] ?? []) as $id) $ids[$id] = true;
+            foreach (array_merge($d['stops']['flags'] ?? [], $d['times'] ?? [], $d['tracks'] ?? []) as $change) $ids[$change['stop']] = true;
+        }
+        $nameLookup = $pdo->prepare('SELECT name FROM stop_names WHERE base = ?');
+        foreach (array_keys($ids) as $id) {
+            $nameLookup->execute([(string)$id]);
+            $name = $nameLookup->fetchColumn();
+            if ($name !== false && $name !== '') $names[(string)$id] = $name;
+        }
+    }
+
     echo json_encode([
         'sjyid' => $sjyid,
         'number' => $number,
+        'names' => (object)$names,
         'dates' => array_map('fmt', $own),
         'soll' => $soll,
         'days' => $days,

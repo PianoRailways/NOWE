@@ -25,8 +25,9 @@ function stopNameKey(ref) {
     return String(ref || '').match(/^(ch:1:sloid:\d+)(?::|_gen|$)/)?.[1] || String(ref || '');
 }
 
-function resolveStopNames(container, tripStops) {
-    const names = new Map();
+function resolveStopNames(container, tripStops, serverNames = {}) {
+    // Namen aus der Datenbank (stops.txt), die Halte der geöffneten Fahrt haben Vorrang
+    const names = new Map(Object.entries(serverNames || {}).map(([ref, name]) => [stopNameKey(ref), name]));
     for (const stop of Array.isArray(tripStops) ? tripStops : []) {
         const ref = String(stop?.stopPointRef || '').trim();
         const name = String(stop?.name || stop?.stopName || '').trim();
@@ -305,7 +306,7 @@ export async function showVerkehrstage(container, sjyids, { markedDate = '', tri
             difference: renderDifference(state.info.get(markedDate), markedDate, data.soll),
             calendar: renderCalendar(state),
         });
-        resolveStopNames(container, tripStops);
+        resolveStopNames(container, tripStops, data.names);
     } catch (error) {
         setContent(container, { calendar: '<div class="vt-note">Verkehrstage sind gerade nicht verfügbar.</div>' });
         console.warn('Verkehrstage:', error);
