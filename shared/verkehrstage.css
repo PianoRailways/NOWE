@@ -126,6 +126,7 @@ a.vt-day:focus-visible { outline: 2px solid var(--sbb-orange); outline-offset: 2
 .vt-difference p { margin: 0; color: var(--text-via); }
 .vt-difference ul { margin: 6px 0 0; padding-left: 20px; }
 .vt-difference li { margin-top: 3px; overflow-wrap: anywhere; }
+.vt-track { cursor: default; }
 .vt-track-same-platform,
 .vt-track-platform-changed {
     display: inline-block;

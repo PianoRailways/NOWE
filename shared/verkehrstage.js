@@ -117,6 +117,26 @@ function displayTime(value) {
     return match ? match[1] : time || '–';
 }
 
+// Perron weglassen, nur das Gleis zeigen ("5:9" wird "9"). Antippen zeigt den vollen Wert kurz an.
+const TRACK_REVEAL_MS = 4000;
+function trackMarkup(value, className = '') {
+    if (!value) return '–';
+    const full = escapeHtml(value);
+    const short = escapeHtml(value.includes(':') ? value.split(':').slice(1).join(':') : value);
+    return `<span class="vt-track ${className}" data-short="${short}" data-full="${full}">${short}</span>`;
+}
+
+function revealTrack(element) {
+    if (element.dataset.full === element.dataset.short) return;
+    element.textContent = element.dataset.full;
+    element.classList.add('vt-track-revealed');
+    clearTimeout(element._vtTimer);
+    element._vtTimer = setTimeout(() => {
+        element.textContent = element.dataset.short;
+        element.classList.remove('vt-track-revealed');
+    }, TRACK_REVEAL_MS);
+}
+
 function detailLines(details) {
     if (!details) return ['Detaildaten fehlen – bitte den GTFS-Import mit Detaildaten ausführen.'];
     const lines = [];
@@ -151,10 +171,7 @@ function detailLines(details) {
         const valueClass = from.includes(':') && to.includes(':') && fromPlatform && toPlatform
             ? (fromPlatform === toPlatform ? 'vt-track-same-platform' : 'vt-track-platform-changed')
             : '';
-        const toValue = valueClass
-            ? `<span class="${valueClass}">${escapeHtml(to || '–')}</span>`
-            : escapeHtml(to || '–');
-        lines.push(`Gleis ${stopReferenceMarkup(change.stop)}: ${escapeHtml(from || '–')} → ${toValue}`);
+        lines.push(`Gleis ${stopReferenceMarkup(change.stop)}: ${trackMarkup(from)} → ${trackMarkup(to, valueClass)}`);
     }
     return lines.length ? lines : ['Keine Einzeldifferenzen verfügbar.'];
 }
@@ -244,6 +261,8 @@ function bindNavigation(container) {
     if (container.dataset.vtBound) return;
     container.dataset.vtBound = '1';
     container.addEventListener('click', (event) => {
+        const track = event.target.closest('.vt-track');
+        if (track) { revealTrack(track); return; }
         const button = event.target.closest('.vt-nav-btn');
         const state = container._vtState;
         if (!button || !state || button.disabled) return;
