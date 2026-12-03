@@ -151,6 +151,18 @@ $pdo->exec('CREATE TABLE agencies (
     agency_id TEXT PRIMARY KEY,
     agency_name TEXT NOT NULL
 ) WITHOUT ROWID');
+// Kundentext der Gleise aus stops.txt (platform_code), z.B. intern 6:32 = Kunde 12D-F
+$pdo->exec('CREATE TABLE platforms (
+    base TEXT NOT NULL,
+    track TEXT NOT NULL,
+    label TEXT NOT NULL,
+    PRIMARY KEY (base, track)
+) WITHOUT ROWID');
+// Haltestellennamen aus stops.txt (SLOID oder UIC zu stop_name), für die Abweichungsanzeige
+$pdo->exec('CREATE TABLE stop_names (
+    base TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+) WITHOUT ROWID');
 $pdo->exec('CREATE TABLE service_dates (
     service_id INTEGER NOT NULL,
     date INTEGER NOT NULL,
@@ -194,6 +206,58 @@ function storeSignature(PDOStatement $check, PDOStatement $upd, string $key, str
     if ($row[0] !== null) return -1;
     $upd->execute([substr(md5($stops), 0, 12), substr(md5($times), 0, 12), substr(md5($tracks), 0, 12), $detail, $key, $tripId]);
     return 1;
+}
+
+// Stopp-ID in Haltestelle und internes Gleis trennen.
+// Gleise stehen entweder als UIC:0:Gleis oder als Suffix einer SLOID-Stopp-ID.
+function splitStopId(string $stopId): array {
+    if (preg_match('/^(?:Parent)?(ch:1:sloid:[^:]+)(?::(.*))?$/', $stopId, $m)) {
+        return [$m[1], isset($m[2]) ? ltrim($m[2], ':') : ''];
+    }
+    if (preg_match('/^(?:Parent)?([^:]+):0:(.+)$/', $stopId, $m)) {
+        return [$m[1], $m[2]];
+    }
+    return [preg_replace('/^Parent/', '', $stopId), ''];
+}
+
+// stops.txt: Kundentext der Gleise (platform_code) und Haltestellennamen (stop_name),
+// gleich geschlüsselt wie die Halte und Gleise der Abdrücke.
+function importPlatformLabels(PDO $pdo, ZipArchive $zip, string $key): void {
+    if ($zip->locateName('stops.txt') === false) {
+        writeLog("[$key] stops.txt fehlt, Gleise und Haltestellen bleiben ohne Klartext.");
+        return;
+    }
+    [$fp, $c, $n] = openCsv($zip, 'stops.txt', ['stop_id']);
+    $hasLabel = isset($c['platform_code']);
+    $hasName = isset($c['stop_name']);
+    if (!$hasLabel) writeLog("[$key] stops.txt hat keine Spalte platform_code, Gleise bleiben intern.");
+    if (!$hasName) writeLog("[$key] stops.txt hat keine Spalte stop_name, Haltestellen bleiben ohne Namen.");
+    $insLabel = $pdo->prepare('INSERT OR REPLACE INTO platforms VALUES (?, ?, ?)');
+    $insName = $pdo->prepare('INSERT OR IGNORE INTO stop_names VALUES (?, ?)');
+    $labels = $names = 0;
+    $pdo->beginTransaction();
+    while (($r = fgetcsv($fp, 0, ',', '"', '')) !== false) {
+        if (count($r) < $n) continue;
+        [$base, $track] = splitStopId($r[$c['stop_id']]);
+        if ($base === '') continue;
+        if ($hasName) {
+            $name = trim($r[$c['stop_name']]);
+            if ($name !== '') {
+                $insName->execute([$base, $name]);
+                $names += $insName->rowCount();
+            }
+        }
+        if ($hasLabel && $track !== '') {
+            $label = trim($r[$c['platform_code']]);
+            if ($label !== '') {
+                $insLabel->execute([$base, $track, $label]);
+                $labels++;
+            }
+        }
+    }
+    fclose($fp);
+    $pdo->commit();
+    writeLog("[$key] Gleis-Kundentexte: $labels, Haltestellennamen neu: $names");
 }
 
 // Abdruck je Fahrt aus stop_times.txt: Halte (Stopp-ID ohne Gleis plus Ein-/Ausstieg), Zeiten, Gleise.
@@ -244,16 +308,7 @@ function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key): void {
             $stopDetails = [];
         }
         $stopId = $r[$c['stop_id']];
-        if (preg_match('/^(?:Parent)?(ch:1:sloid:[^:]+)(?::(.*))?$/', $stopId, $stopParts)) {
-            $base = $stopParts[1];
-            $track = isset($stopParts[2]) ? ltrim($stopParts[2], ':') : '';
-        } elseif (preg_match('/^(?:Parent)?([^:]+):0:(.+)$/', $stopId, $stopParts)) {
-            $base = $stopParts[1];
-            $track = $stopParts[2];
-        } else {
-            $base = preg_replace('/^Parent/', '', $stopId);
-            $track = '';
-        }
+        [$base, $track] = splitStopId($stopId);
         $flags = ($iPick !== null ? (int)$r[$iPick] : 0) . ($iDrop !== null ? (int)$r[$iDrop] : 0);
         $stops .= $base . '/' . $flags . ';';
         $times .= $r[$c['arrival_time']] . '-' . $r[$c['departure_time']] . ';';
@@ -416,6 +471,7 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
     }
     fclose($fp);
     $pdo->commit();
+    importPlatformLabels($pdo, $zip, $key);
     importStopSignatures($pdo, $zip, $key);
     $zip->close();
     writeLog("[$key] Trips gespeichert: $count, übersprungen: $skipped");

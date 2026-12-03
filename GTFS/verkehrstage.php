@@ -59,6 +59,13 @@ function decodeDetails(?string $json): ?array {
     return $details;
 }
 
+// Kundentext der Gleise nachschlagen (Tabelle platforms, ältere Datenbanken haben sie noch nicht)
+function platformLabel(?PDOStatement $lookup, string $base, string $track): string {
+    if ($lookup === null || $track === '') return '';
+    $lookup->execute([$base, $track]);
+    return (string)($lookup->fetchColumn() ?: '');
+}
+
 function indexDetails(?array $details): ?array {
     if ($details === null) return null;
     $indexed = [];
@@ -73,7 +80,7 @@ function indexDetails(?array $details): ?array {
     return $indexed;
 }
 
-function compareDetails(?array $reference, ?array $actual): ?array {
+function compareDetails(?array $reference, ?array $actual, ?PDOStatement $lookup = null): ?array {
     $referenceStops = indexDetails($reference);
     $actualStops = indexDetails($actual);
     if ($referenceStops === null || $actualStops === null) return null;
@@ -102,7 +109,13 @@ function compareDetails(?array $reference, ?array $actual): ?array {
             ];
         }
         if (($before['track'] ?? '') !== ($stop['track'] ?? '')) {
-            $tracks[] = ['stop' => $stop['id'], 'from' => $before['track'] ?? '', 'to' => $stop['track'] ?? ''];
+            $tracks[] = [
+                'stop' => $stop['id'],
+                'from' => $before['track'] ?? '',
+                'to' => $stop['track'] ?? '',
+                'from_label' => platformLabel($lookup, $stop['id'], $before['track'] ?? ''),
+                'to_label' => platformLabel($lookup, $stop['id'], $stop['track'] ?? ''),
+            ];
         }
     }
     foreach ($referenceStops as $key => $stop) {
@@ -155,6 +168,9 @@ try {
             $variantWhere = '(t.sjyid = ? OR ' . implode(' OR ', $familyConditions) . ')';
         }
     }
+
+    $hasPlatforms = (bool)$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'platforms'")->fetchColumn();
+    $labelLookup = $hasPlatforms ? $pdo->prepare('SELECT label FROM platforms WHERE base = ? AND track = ?') : null;
 
     // Ältere Datenbanken haben noch keine Abdrücke
     $sig = in_array('sig_stops', $cols, true)
@@ -257,13 +273,32 @@ try {
             $dayRecord = $daySignatures[$daySignatureKeys[0]];
         }
         $kind = classify($sollRecord['signature'], $dayRecord['signature']);
-        $differences = $kind === 'soll' ? null : compareDetails($sollRecord['details'], $dayRecord['details']);
+        $differences = $kind === 'soll' ? null : compareDetails($sollRecord['details'], $dayRecord['details'], $labelLookup);
         $days[] = ['date' => fmt($d), 'sjyid' => $pick, 'kind' => $kind, 'details' => $differences];
+    }
+
+    // Klartextnamen aller Halte, die in den Abweichungen vorkommen (Tabelle stop_names, ältere Datenbanken haben sie nicht)
+    $names = [];
+    if ((bool)$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stop_names'")->fetchColumn()) {
+        $ids = [];
+        foreach ($days as $day) {
+            $d = $day['details'] ?? null;
+            if (!$d) continue;
+            foreach (array_merge($d['stops']['added'] ?? [], $d['stops']['removed'] ?? []) as $id) $ids[$id] = true;
+            foreach (array_merge($d['stops']['flags'] ?? [], $d['times'] ?? [], $d['tracks'] ?? []) as $change) $ids[$change['stop']] = true;
+        }
+        $nameLookup = $pdo->prepare('SELECT name FROM stop_names WHERE base = ?');
+        foreach (array_keys($ids) as $id) {
+            $nameLookup->execute([(string)$id]);
+            $name = $nameLookup->fetchColumn();
+            if ($name !== false && $name !== '') $names[(string)$id] = $name;
+        }
     }
 
     echo json_encode([
         'sjyid' => $sjyid,
         'number' => $number,
+        'names' => (object)$names,
         'dates' => array_map('fmt', $own),
         'soll' => $soll,
         'days' => $days,

@@ -42,6 +42,14 @@ export function timeRow(value, estimated, delay, kind) {
     </div>`;
 }
 
+// Gleis am rechten Rand: ohne Änderung nur die Nummer, bei Änderung altes durchgestrichen und neues schwarz auf gelb.
+export function quayMarkup({ quay, platformChanged, plannedQuay, estimatedQuay } = {}) {
+    if (platformChanged) {
+        return `<del class="planned-quay">${plannedQuay ?? ''}</del><strong class="estimated-quay">${estimatedQuay ?? ''}</strong>`;
+    }
+    return quay ? `<span class="current-quay">${quay}</span>` : '';
+}
+
 function stopName(row) {
     return row.name || row.stopName || 'Unbekannter Halt';
 }
@@ -72,9 +80,7 @@ export function renderStopChain(state, { expandable = false, stopLabel = stopNam
         const stopReference = row.stopPointRef || row.name;
         const operatingDay = state.trip?.operatingDay || state.journeyMeta?.operationDate || '';
         const stopLink = withCountdownParam(`https://nowe.stellwerksim.ch/?stop=${encodeURIComponent(stopReference || '')}&date=${encodeURIComponent(operatingDay)}${dateValue ? `&time=${encodeURIComponent(formatTime(dateValue))}` : ''}`);
-        const quay = row.platformChanged
-            ? `<del class="planned-quay">Gl. ${row.plannedQuay}</del><strong class="estimated-quay">Gl. ${row.estimatedQuay}</strong>`
-            : (row.quay ? `Gl. ${row.quay}` : '');
+        const quay = quayMarkup(row);
         const service = row.serviceStop === true;
         const noFormation = row.noFormation === true;
         const classes = [row.unplannedStop ? 'stop-unplanned' : '', row.cancelled ? 'stop-cancelled' : '', service ? 'service-name' : ''].filter(Boolean).join(' ');
@@ -84,8 +90,9 @@ export function renderStopChain(state, { expandable = false, stopLabel = stopNam
             <${canExpand ? 'button' : 'div'} class="formation-stop-row ${row.cancelled ? 'stop-cancelled' : ''}" type="${canExpand ? 'button' : ''}" data-formation-index="${row.fIdx ?? ''}" ${canExpand ? '' : 'disabled'}>
                 <span class="chain-times">${times}</span>
                 <span class="chain-marker"><span class="chain-dot"></span></span>
-                <span class="chain-stop-text"><a class="${classes}" href="${stopLink}">${name}</a>${row.cancelled ? '<small class="stop-cancelled">Halt entfällt</small>' : ''}${formationHint}${accessIcon(row.accessibility)}${row.requestStop ? '<span class="request-stop-badge">HaV</span>' : ''}${quay ? `<small>${quay}</small>` : ''}</span>
-                ${canExpand ? '<span class="stop-arrow" aria-hidden="true">›</span>' : ''}
+                <span class="chain-stop-text"><a class="${classes}" href="${stopLink}">${name}</a>${row.cancelled ? '<small class="stop-cancelled">Halt entfällt</small>' : ''}${formationHint}${accessIcon(row.accessibility)}${row.requestStop ? '<span class="request-stop-badge">HaV</span>' : ''}</span>
+                <span class="chain-quay">${quay}</span>
+                ${canExpand ? '<span class="stop-arrow" aria-hidden="true">›</span>' : '<span></span>'}
             </${canExpand ? 'button' : 'div'}>
             ${canExpand ? `<div class="formation-panel" id="formation-panel-${row.fIdx}"></div>` : ''}
         </section>`;
@@ -132,11 +139,8 @@ export function updateTripRows(state, trip) {
             const delayBadge = delaySlot.querySelector('.delay-badge');
             if (delayBadge) delayBadge.style.display = time.querySelector('.ps-time').dataset.cdTemp === '1' || isCountdownDefault() ? 'none' : '';
         });
-        const quay = row.querySelector('.chain-stop-text small:not(.stop-cancelled):not(.no-formation-hint)');
-        const quayHtml = stop.platformChanged
-            ? `<del class="planned-quay">Gl. ${stop.plannedQuay}</del><strong class="estimated-quay">Gl. ${stop.estimatedQuay}</strong>`
-            : (stop.quay ? `Gl. ${stop.quay}` : '');
-        if (quay) quay.innerHTML = quayHtml;
+        const quay = row.querySelector('.chain-quay');
+        if (quay) quay.innerHTML = quayMarkup(stop);
         row.classList.toggle('stop-cancelled', stop.cancelled === true);
         row.querySelector('.formation-stop-row')?.classList.toggle('stop-cancelled', stop.cancelled === true);
         row.querySelector('.chain-stop-text a')?.classList.toggle('stop-cancelled', stop.cancelled === true);
