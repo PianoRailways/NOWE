@@ -401,6 +401,8 @@ function createMasterRows(trip, stops) {
     const rows = [...tripRows];
     stops.forEach((stop, fIdx) => {
         if (tripRows.some((row) => row.fIdx === fIdx)) return;
+        // Durchfahrten (stopType D) sind keine Halte und fehlen im Trip zu Recht
+        if (stop.stopType === 'D') return;
         const serviceRow = {
             name: stopLabel(stop.uic, stop.name),
             stopPointRef: '',
