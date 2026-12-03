@@ -217,8 +217,7 @@ async function fetchFormation() {
             )
         );
         const tripStop = trip?.stops?.find((candidate) => {
-            const ref = String(candidate.stopPointRef || '').match(/sloid:(\d+)/i)?.[1];
-            return ref && point.uic && Number(ref) === Number(point.uic) % 100000;
+            return isSameStop(candidate.stopPointRef, point.uic);
         });
         return {
             name: point.name || null,
@@ -386,9 +385,8 @@ function createMasterRows(trip, stops) {
     const tripRows = trip.stops.map((row, tripIndex) => {
         const match = stops.findIndex((stop, index) => {
             if (index < formationCursor) return false;
-            const ref = String(row.stopPointRef || '').match(/sloid:(\d+)/i)?.[1];
             const stopName = stopLabel(stop.uic, stop.name);
-            return (ref && Number(ref) === Number(stop.uic) % 100000)
+            return isSameStop(row.stopPointRef, stop.uic)
                 || (row.name && stopName && row.name.trim().toLowerCase() === stopName.trim().toLowerCase());
         });
         if (match >= 0) formationCursor = match + 1;
@@ -403,6 +401,8 @@ function createMasterRows(trip, stops) {
     const rows = [...tripRows];
     stops.forEach((stop, fIdx) => {
         if (tripRows.some((row) => row.fIdx === fIdx)) return;
+        // Durchfahrten (stopType D) sind keine Halte und fehlen im Trip zu Recht
+        if (stop.stopType === 'D') return;
         const serviceRow = {
             name: stopLabel(stop.uic, stop.name),
             stopPointRef: '',
@@ -661,6 +661,14 @@ function accessIcon(type) {
     return type ? `<span class="access-icon" title="${type}">♿</span>` : '';
 }
 
+function isSameStop(stopPointRef, uic) {
+    const ref = String(stopPointRef || '');
+    if (!ref || !uic) return false;
+    const sloid = ref.match(/^ch:1:sloid:(\d+)/i)?.[1];
+    if (sloid) return 8500000 + Number(sloid) === Number(uic);
+    return /^\d{7}$/.test(ref) && Number(ref) === Number(uic);
+}
+
 function stopLabel(uic, name) {
     const uicText = uic === undefined || uic === null ? '' : String(uic);
     const uicNumber = uicText.match(/\d{7}/)?.[0] || '';
@@ -670,8 +678,7 @@ function stopLabel(uic, name) {
     if (mappedName) return mappedName;
     if (name && !/^UIC\s+\d+$/i.test(String(name).trim())) return name;
     const tripStop = window.formationData?.trip?.stops?.find((stop) => {
-        const ref = String(stop.stopPointRef || '').match(/sloid:(\d+)/i)?.[1];
-        return ref && uicNumber && Number(ref) === Number(uicNumber) % 100000;
+        return isSameStop(stop.stopPointRef, uicNumber);
     });
     return tripStop?.name || mappedName || `UIC ${uic || '-'}`;
 }
