@@ -116,6 +116,7 @@ export function bindTimeToggle(cell, time, badge) {
 
     const reset = () => {
         window.clearTimeout(cell._countdownTimeout);
+        window.clearInterval(cell._countdownInterval);
         step = 0;
         delete time.dataset.cdTemp;
         time.style.fontStyle = '';
@@ -138,13 +139,22 @@ export function bindTimeToggle(cell, time, badge) {
             return;
         }
         window.clearTimeout(cell._countdownTimeout);
+        window.clearInterval(cell._countdownInterval);
         time.dataset.cdTemp = '1';
         const prognosis = step === 2;
         const showClock = !prognosis && isCountdownDefault();
         time.style.fontStyle = prognosis ? 'italic' : '';
         if (prognosis) time.textContent = formatClockSeconds(estimated);
         else if (showClock) time.textContent = time.dataset.clock || time.textContent;
-        else time.textContent = formatCountdown(target) || time.textContent;
+        else {
+            // Ziel jedes Mal neu lesen, damit auch ein Live-Refresh einfliesst.
+            const tick = () => {
+                const current = time.dataset.cdTarget || cell.dataset.est || cell.dataset.tt || target;
+                time.textContent = formatCountdown(current) || time.textContent;
+            };
+            tick();
+            cell._countdownInterval = window.setInterval(tick, 1000);
+        }
         setBadge(showClock);
         cell._countdownTimeout = window.setTimeout(reset, TIME_VIEW_MS);
     });
