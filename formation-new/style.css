@@ -361,7 +361,7 @@ input::focus {
 
 .formation-stop-row {
     display: grid;
-    grid-template-columns: 96px 20px minmax(0, 1fr) auto 24px;
+    grid-template-columns: 106px 20px minmax(0, 1fr) auto 24px;
     align-items: stretch;
     width: 100%;
     min-height: 54px;
@@ -376,7 +376,7 @@ input::focus {
 .formation-stop-row:active { background: var(--board-row); }
 .chain-times { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; text-align: right; padding-right: 8px; }
 .time-row { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; min-height: 1.1em; white-space: nowrap; cursor: pointer; }
-.ps-time { width: 3.7em; font: .72rem monospace; color: var(--text-main); text-align: right; }
+.ps-time { width: 5em; white-space: nowrap; font: .72rem monospace; color: var(--text-main); text-align: right; }
 .delay-slot { display: inline-block; min-width: 3.6em; font-size: .62rem; text-align: left; }
 .ps-time--arr { color: var(--text-via); }
 .ps-time--dep { font-weight: 600; }

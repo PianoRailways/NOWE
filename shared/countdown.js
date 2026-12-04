@@ -95,6 +95,13 @@ function updateCountdownVisibility() {
 
 const TIME_VIEW_MS = 5000;
 
+function formatClockSeconds(value) {
+    return new Intl.DateTimeFormat('de-CH', {
+        timeZone: 'Europe/Zurich',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).format(value);
+}
+
 // Klickfolge: Standard -> zweite Ansicht -> Prognosezeit -> Standard.
 // Standard ist die Sollzeit mit Verspätung, mit ?countdown=true der Countdown.
 export function bindTimeToggle(cell, time, badge) {
@@ -135,7 +142,7 @@ export function bindTimeToggle(cell, time, badge) {
         const prognosis = step === 2;
         const showClock = !prognosis && isCountdownDefault();
         time.style.fontStyle = prognosis ? 'italic' : '';
-        if (prognosis) time.textContent = formatZurichDateTime(estimated).time;
+        if (prognosis) time.textContent = formatClockSeconds(estimated);
         else if (showClock) time.textContent = time.dataset.clock || time.textContent;
         else time.textContent = formatCountdown(target) || time.textContent;
         setBadge(showClock);
