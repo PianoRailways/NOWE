@@ -867,7 +867,8 @@ function renderFormationStrip(stopIdx) {
     const meta = window.formationData.metaInformation || {};
     const lastUpdate = meta.lastUpdate ? formatTime(meta.lastUpdate) : '';
     const hints = window.formationData.hints;
-    return `<div class="formation-strip" style="--wagon-count:${ordered.length}">
+    const wagonCols = ordered.map((item) => `calc(var(--wagon-w) * ${wagonScale(item.vehicle)})`).join(' ');
+    return `<div class="formation-strip" style="--wagon-count:${ordered.length}; --wagon-cols:${wagonCols}">
         ${direction ? `<div class="formation-direction ${directionClass}">${direction}</div>` : ''}
         <div class="formation-scroll"><div class="formation-inner">
             <div class="sector-bar">${sectorHtml}</div>
@@ -879,6 +880,14 @@ function renderFormationStrip(stopIdx) {
         </div>
         ${hints ? `<div class="formation-hints">${Array.isArray(hints) ? hints.map(hint => `<span>${typeof hint === 'string' ? hint : JSON.stringify(hint)}</span>`).join('') : JSON.stringify(hints)}</div>` : ''}
     </div>`;
+}
+
+// Breite proportional zur Fahrzeuglänge; 22 m entsprechen der Grundbreite.
+// Die Untergrenze hält kurze Fahrzeuge lesbar. Ohne Längenangabe: Faktor 1.
+function wagonScale(vehicle) {
+    const length = Number(vehicle?.vehicleProperties?.length);
+    if (!(length > 0)) return 1;
+    return Math.round(Math.max(0.65, length / 22) * 1000) / 1000;
 }
 
 function goalName(goal) {
@@ -987,7 +996,7 @@ function renderWagon(vehicle, stopData, vIdx, index, ordered, stopIdx) {
     const willBePutAwayHere = props.vehicleWillBePutAway === true
         && props.toStop?.uic === currentStop?.uic;
     const status = props.closed === true ? 'gesperrt' : willBePutAwayHere ? 'wird abgestellt' : '';
-    return `<div class="wagon-unit">
+    return `<div class="wagon-unit" style="--wagon-scale:${wagonScale(vehicle)}">
         <button class="wagon-card ${isLoco ? 'wagon-loco' : ''} ${!hasSeats ? 'wagon-empty' : ''} ${props.numberRestaurantSpace > 0 ? 'wagon-restaurant' : ''}" type="button" data-stop-index="${stopIdx}" data-wagon-index="${index}" ${isLoco ? 'disabled' : ''}>
             <span class="wagon-class-bar"></span><span class="wagon-badges">${badges}</span><span class="wagon-number">${number}</span>${status ? `<small class="wagon-status">${status}</small>` : ''}
         </button>

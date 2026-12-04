@@ -93,35 +93,70 @@ function updateCountdownVisibility() {
     updateCountdownElements();
 }
 
+const TIME_VIEW_MS = 5000;
+
+function formatClockSeconds(value) {
+    return new Intl.DateTimeFormat('de-CH', {
+        timeZone: 'Europe/Zurich',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).format(value);
+}
+
+// Klickfolge: Standard -> zweite Ansicht -> Prognosezeit -> Standard.
+// Standard ist die Sollzeit mit Verspätung, mit ?countdown=true der Countdown.
 export function bindTimeToggle(cell, time, badge) {
     if (!cell || !time || cell.dataset.cdBound === '1') return;
     cell.dataset.cdBound = '1';
+    let step = 0;
+    // Beim Live-Refresh wird das Badge neu erzeugt, darum jedes Mal neu suchen.
+    const setBadge = (visible) => {
+        const current = cell.querySelector?.('.delay-badge') || badge;
+        if (current) current.style.display = visible ? '' : 'none';
+    };
+
+    const reset = () => {
+        window.clearTimeout(cell._countdownTimeout);
+        window.clearInterval(cell._countdownInterval);
+        step = 0;
+        delete time.dataset.cdTemp;
+        time.style.fontStyle = '';
+        const countdown = isCountdownDefault() && time.dataset.cdTarget;
+        time.textContent = countdown
+            ? formatCountdown(time.dataset.cdTarget)
+            : time.dataset.clock || time.textContent;
+        setBadge(!countdown);
+    };
+
     cell.addEventListener('click', (event) => {
         event.stopPropagation();
         const target = time.dataset.cdTarget || cell.dataset.est || cell.dataset.tt;
         if (!target) return;
-        if (cell._countdownTimeout) window.clearTimeout(cell._countdownTimeout);
-
-        if (isCountdownDefault()) {
-            time.dataset.cdTemp = '1';
-            time.textContent = time.dataset.clock || time.textContent;
-            if (badge) badge.style.display = '';
-            cell._countdownTimeout = window.setTimeout(() => {
-                delete time.dataset.cdTemp;
-                if (badge) badge.style.display = 'none';
-                startCountdownTicker();
-            }, 10000);
+        const estimated = parseTime(cell.dataset.est);
+        // Ohne Prognose gibt es keinen dritten Schritt.
+        step = (step + 1) % (estimated ? 3 : 2);
+        if (step === 0) {
+            reset();
             return;
         }
-
+        window.clearTimeout(cell._countdownTimeout);
+        window.clearInterval(cell._countdownInterval);
         time.dataset.cdTemp = '1';
-        time.textContent = formatCountdown(target) || time.textContent;
-        if (badge) badge.style.display = 'none';
-        cell._countdownTimeout = window.setTimeout(() => {
-            delete time.dataset.cdTemp;
-            time.textContent = time.dataset.clock || time.textContent;
-            if (badge) badge.style.display = '';
-        }, 10000);
+        const prognosis = step === 2;
+        const showClock = !prognosis && isCountdownDefault();
+        time.style.fontStyle = prognosis ? 'italic' : '';
+        if (prognosis) time.textContent = formatClockSeconds(estimated);
+        else if (showClock) time.textContent = time.dataset.clock || time.textContent;
+        else {
+            // Ziel jedes Mal neu lesen, damit auch ein Live-Refresh einfliesst.
+            const tick = () => {
+                const current = time.dataset.cdTarget || cell.dataset.est || cell.dataset.tt || target;
+                time.textContent = formatCountdown(current) || time.textContent;
+            };
+            tick();
+            cell._countdownInterval = window.setInterval(tick, 1000);
+        }
+        setBadge(showClock);
+        cell._countdownTimeout = window.setTimeout(reset, TIME_VIEW_MS);
     });
 }
 
