@@ -722,7 +722,7 @@ function buildChain(dep) {
 
         // ✅ FIX #1: Gleisänderung in Perlschnur - KORREKTE Property-Namen
         const platHtml = stop.platformChanged
-            ? `<del style="margin-right:4px;">${stop.plannedPlatform}</del><strong>${stop.estimatedPlatform}</strong>`
+            ? `<del class="planned-quay">${stop.plannedPlatform ?? ''}</del><strong class="estimated-quay">${stop.estimatedPlatform ?? ''}</strong>`
             : (stop.platform || '');
 
         // ✅ FIX #2: Ausfall-Status Rendering

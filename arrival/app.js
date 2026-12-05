@@ -643,7 +643,7 @@ function buildChain(dep) {
         const isTrainAfter = pos.state === 'between'   && pos.fromIndex  === i;
 
         const platHtml = stop.platformChanged
-            ? `<del style="margin-right:4px;">${stop.plannedPlatform}</del><strong>${stop.estimatedPlatform}</strong>`
+            ? `<del class="planned-quay">${stop.plannedPlatform ?? ''}</del><strong class="estimated-quay">${stop.estimatedPlatform ?? ''}</strong>`
             : (stop.platform || '');
 
         const stopNameStyle = stop.cancelled 
