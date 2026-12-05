@@ -884,3 +884,7 @@ tr.dep-row.filtered-dest + tr.chain-row {
 	font-size: 0.85em;
 	white-space: normal;
 }
+
+/* Gleisänderung in der Perlschnur: alt durchgestrichen, neu schwarz auf gelb */
+.chain-platform .planned-quay { margin-right: 4px; text-decoration: line-through; }
+.chain-platform .estimated-quay { padding: 1px 6px; border-radius: 2px; background: var(--plat-change); color: #000; font-weight: 700; }
