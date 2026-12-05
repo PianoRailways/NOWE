@@ -474,6 +474,7 @@ function renderBoard(departures) {
                 data-vias="${viasStr}"
                 data-dest-terms="${destinationTerms.join('|')}"
                 data-line="${dep.line || ''}"
+                data-line-label="${fullLine || ''}"
                 data-trip="${dep.journeyNumber || ''}"
                 data-cat="${dep.cat || ''}"
                 data-operator-name="${dep.operatorName || ''}"
@@ -1341,7 +1342,13 @@ function applyDestFilter() {
             return;
         }
         
-        const matches = terms.some(term => term.includes(normalizedQuery));
+        // Linie nur exakt (S3 soll nicht S33 treffen), Zugnummer ab 3 Ziffern auch als Anfang
+        const compact = value => normalizeDestFilterValue(value).replace(/\s+/g, '');
+        const lineQuery = compact(query);
+        const trip = compact(tr.dataset.trip);
+        const matches = terms.some(term => term.includes(normalizedQuery))
+            || [tr.dataset.line, tr.dataset.lineLabel].some(value => compact(value) === lineQuery)
+            || (trip !== '' && (trip === lineQuery || (lineQuery.length >= 3 && trip.startsWith(lineQuery))));
         tr.classList.toggle('filtered-dest', !matches);
     });
     restripeRows();
