@@ -157,10 +157,10 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
             <input type="text" id="number" name="number" value="<?= htmlspecialchars($number) ?>" placeholder="z.B. 450" inputmode="numeric" pattern="[0-9]*" autocomplete="off" required>
         </div>
         <div class="gtfs-field">
-            <label for="date">Datum (TT.MM.JJJJ):</label>
+            <label for="date">Datum<span class="gtfs-date-format"> (TT.MM.JJJJ)</span>:</label>
             <div class="gtfs-date-fields">
                 <input type="text" id="date" name="date" value="<?= htmlspecialchars($dateInput) ?>" placeholder="z.B. 02.11.2026" inputmode="numeric" pattern="[0-9.]*" maxlength="10" autocomplete="off" required>
-                <input type="date" id="date-picker" value="<?= htmlspecialchars(substr($date, 0, 4) . '-' . substr($date, 4, 2) . '-' . substr($date, 6, 2)) ?>" aria-label="Kalender öffnen" title="Kalender öffnen">
+                <input type="date" id="date-picker" value="<?= htmlspecialchars(substr($date, 0, 4) . '-' . substr($date, 4, 2) . '-' . substr($date, 6, 2)) ?>" aria-label="Datum" title="Datum wählen">
             </div>
         </div>
         <button type="submit">Suchen</button>
@@ -239,6 +239,13 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
         const datePicker = document.getElementById('date-picker');
         const searchButton = document.querySelector('.gtfs-form button[type="submit"]');
 
+        function syncPicker() {
+            const match = dateInput.value.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+            if (!match) return;
+            // Ungültige Daten verwirft der Picker selbst (Wert wird leer)
+            datePicker.value = `${match[3]}-${match[2]}-${match[1]}`;
+        }
+
         numberInput.addEventListener('input', () => {
             numberInput.value = numberInput.value.replace(/\D/g, '');
         });
@@ -254,15 +261,23 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
             dateInput.value = parts.join('.');
 
             if (digits.length === 8) {
+                syncPicker();
                 searchButton.focus();
             }
         });
 
         datePicker.addEventListener('change', () => {
+            if (!datePicker.value) {
+                syncPicker();
+                return;
+            }
             const parts = datePicker.value.split('-');
             if (parts.length === 3) {
                 dateInput.value = `${parts[2]}.${parts[1]}.${parts[0]}`;
-                searchButton.focus();
+                // Mobil keinen Fokuswechsel, sonst schliesst sich der Kalender zu früh
+                if (!window.matchMedia('(max-width: 640px)').matches) {
+                    searchButton.focus();
+                }
             }
         });
 
