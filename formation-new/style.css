@@ -199,6 +199,13 @@ input::focus {
     font-weight: 700;
 }
 
+.related-journey-values {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 16px;
+}
+
 .journey-date { color: var(--text-dim); font-weight: 400; }
 
 @media (max-width: 520px) {
