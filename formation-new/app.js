@@ -253,11 +253,11 @@ async function fetchFormation() {
         <div class="related-journeys" aria-label="Verbundene Fahrten">
             <div class="related-journey">
                 <span class="related-journey-label">Vorherige Fahrt</span>
-                <a class="related-journey-value" id="previousTrainNumber">-</a>
+                <span class="related-journey-values" id="previousTrainNumber">-</span>
             </div>
             <div class="related-journey">
                 <span class="related-journey-label">Nachfolgende Fahrt</span>
-                <a class="related-journey-value" id="nextTrainNumber">-</a>
+                <span class="related-journey-values" id="nextTrainNumber">-</span>
             </div>
         </div>
         <section class="verkehrstage" id="verkehrstage"></section>
@@ -438,62 +438,58 @@ function updateRelatedJourneys(relationships) {
     const currentJourneyId = window.formationData?.journeyMeta?.SJYID || window.formationData?.journeyMeta?.sjyid;
     const currentOperationDate = window.formationData?.journeyMeta?.operationDate
         || document.getElementById('date')?.value;
-    const previousJourney = relationships.find((relationship) =>
-        relationship.vehicleRelationshipDetails?.direction === 'V'
-    );
-    const nextJourney = relationships.find((relationship) =>
-        relationship.vehicleRelationshipDetails?.direction === 'N'
-    );
+    // Alle Vorgänger/Nachfolger sammeln (bei Doppeltraktion oft mehrere)
+    const relatedMetas = (direction) => {
+        const found = new Map();
+        const add = (info) => {
+            const trainMeta = info?.trainMetaInformation;
+            const meta = info?.journeyMetaInformation;
+            if (!(trainMeta?.trainNumber > 0) || (meta?.SJYID && meta.SJYID === currentJourneyId)) return;
+            const operationDate = meta?.operationDate || currentOperationDate;
+            const key = `${trainMeta.trainNumber}|${operationDate}`;
+            if (!found.has(key)) found.set(key, { ...trainMeta, operationDate });
+        };
 
-    // Vorherige Fahrt verarbeiten
-    const relationMeta = (direction) => {
-        const relation = direction === 'V' ? 'previousVehicleJourney' : 'nextVehicleJourney';
-        for (const formation of window.formationData?.formations || []) {
-            for (const vehicle of formation.formationVehicles || []) {
-                const info = vehicle.vehicleProperties?.vehicleRelation?.[relation];
-                const meta = info?.journeyMetaInformation;
-                const trainMeta = info?.trainMetaInformation;
-                if (meta?.SJYID && trainMeta?.trainNumber > 0 && meta.SJYID !== currentJourneyId) {
-                    return { ...trainMeta, operationDate: meta.operationDate };
+        relationships
+            .filter((relationship) => relationship.vehicleRelationshipDetails?.direction === direction)
+            .forEach((relationship) => {
+                add(relationship.advancedJourneyInformation1);
+                add(relationship.advancedJourneyInformation2);
+            });
+
+        // Fallback: Angaben an den einzelnen Fahrzeugen
+        if (!found.size) {
+            const relation = direction === 'V' ? 'previousVehicleJourney' : 'nextVehicleJourney';
+            for (const formation of window.formationData?.formations || []) {
+                for (const vehicle of formation.formationVehicles || []) {
+                    const info = vehicle.vehicleProperties?.vehicleRelation?.[relation];
+                    if (info?.journeyMetaInformation?.SJYID) add(info);
                 }
             }
         }
-        return null;
+        return [...found.values()];
     };
-    const prevMeta = previousJourney?.advancedJourneyInformation1?.trainMetaInformation || relationMeta('V');
-    const prevNumber = prevMeta?.trainNumber;
-    const prevToCode = prevMeta?.toCode;
-    const prevElement = document.getElementById('previousTrainNumber');
-    
-    if (prevNumber) {
-        const prevOperationDate = prevMeta.operationDate || currentOperationDate;
-        prevElement.innerHTML = `${prevNumber}${operationDateLabel(prevOperationDate)}`;
-        let prevUrl = `./?train=${encodeURIComponent(prevNumber)}`;
-        if (toCodeMap[prevToCode]) prevUrl += `&evu=${encodeURIComponent(toCodeMap[prevToCode])}`;
-        if (prevOperationDate) prevUrl += `&date=${encodeURIComponent(prevOperationDate)}`;
-        prevElement.href = withCountdownParam(prevUrl);
-    } else {
-        prevElement.textContent = '-';
-        prevElement.removeAttribute('href');
-    }
 
-    // Nachfolgende Fahrt verarbeiten
-    const nextMeta = nextJourney?.advancedJourneyInformation1?.trainMetaInformation || relationMeta('N');
-    const nextNumber = nextMeta?.trainNumber;
-    const nextToCode = nextMeta?.toCode;
-    const nextElement = document.getElementById('nextTrainNumber');
+    const render = (elementId, metas) => {
+        const container = document.getElementById(elementId);
+        if (!metas.length) {
+            container.textContent = '-';
+            return;
+        }
+        container.replaceChildren(...metas.map(({ trainNumber, toCode, operationDate }) => {
+            const link = document.createElement('a');
+            link.className = 'related-journey-value';
+            link.innerHTML = `${trainNumber}${operationDateLabel(operationDate)}`;
+            let url = `./?train=${encodeURIComponent(trainNumber)}`;
+            if (toCodeMap[toCode]) url += `&evu=${encodeURIComponent(toCodeMap[toCode])}`;
+            if (operationDate) url += `&date=${encodeURIComponent(operationDate)}`;
+            link.href = withCountdownParam(url);
+            return link;
+        }));
+    };
 
-    if (nextNumber) {
-        const nextOperationDate = nextMeta.operationDate || currentOperationDate;
-        nextElement.innerHTML = `${nextNumber}${operationDateLabel(nextOperationDate)}`;
-        let nextUrl = `./?train=${encodeURIComponent(nextNumber)}`;
-        if (toCodeMap[nextToCode]) nextUrl += `&evu=${encodeURIComponent(toCodeMap[nextToCode])}`;
-        if (nextOperationDate) nextUrl += `&date=${encodeURIComponent(nextOperationDate)}`;
-        nextElement.href = withCountdownParam(nextUrl);
-    } else {
-        nextElement.textContent = '-';
-        nextElement.removeAttribute('href');
-    }
+    render('previousTrainNumber', relatedMetas('V'));
+    render('nextTrainNumber', relatedMetas('N'));
 }
 
 const FLIP_DIRECTION = true;
