@@ -14,8 +14,8 @@ set_time_limit(0);
 date_default_timezone_set('Europe/Zurich');
 
 // Betriebstage, die in der DB landen (YYYYMMDD, beide Grenzen inklusive)
-const WINDOW_FROM = 20260901;
-const WINDOW_TO   = 20270430;
+const WINDOW_FROM = 20261201;
+const WINDOW_TO   = 20270630;
 
 // Pro Fahrt einen Abdruck aus Halten, Zeiten und Gleisen speichern (liest stop_times.txt, verlängert den Import).
 // Damit erkennt die Tripansicht, ob eine Fahrt von der Standardvariante abweicht.
