@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, viewport-fit=cover">
+    <link rel="stylesheet" href="../shared/board.css">
+    <link rel="stylesheet" href="../shared/line-badge.css">
+    <link rel="stylesheet" href="../shared/verkehrstage.css">
+    <link rel="icon" type="image/png" href="../nowe.png">
+    <link rel="apple-touch-icon" href="../nowe.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#061030">
+    <link rel="stylesheet" href="../shared/webclip.css">
+    <link rel="stylesheet" href="../shared/footer.css">
+    <link rel="stylesheet" href="../shared/base.css">
+    <link rel="stylesheet" href="../shared/navigation.css">
+    <link rel="stylesheet" href="./style.css">
+    <title>öV NOWE – Abweichungen</title>
+</head>
+<body>
+
+    <!-- ═══════════════ HEADER ═══════════════ -->
+    <header id="app-header">
+        <div id="header-left">
+            <button id="btn-menu-toggle" type="button" title="Menü öffnen" aria-label="Menü öffnen" aria-expanded="false">☰</button>
+            <button id="btn-home" title="Zur Abfahrtstabelle" aria-label="Zur Abfahrtstabelle">⌂</button>
+        </div>
+        <div id="header-center">
+            <span id="live-clock" ></span>
+        </div>
+        <div id="header-right">
+            <span id="app-title">öV NOWE</span>
+        </div>
+    </header>
+    <div id="menu-overlay" aria-hidden="true"></div>
+    <nav id="menu-sidebar" aria-label="NOWE-Navigation">
+        <div class="menu-header">
+            <h2 class="menu-title">NOWE</h2>
+            <button id="btn-menu-close" type="button" title="Menü schließen" aria-label="Menü schließen">✕</button>
+        </div>
+        <ul class="menu-list">
+            <li><a class="menu-link" href="../">Abfahrten</a></li>
+            <li><a class="menu-link" href="../arrival/">Ankünfte</a></li>
+            <li><a class="menu-link" href="../GTFS/">Fahrtnummersuche</a></li>
+            <li><a class="menu-link" href="../abweichungen/">Abweichungen</a></li>
+            <li><a class="menu-link" href="../formation-new/">Formationssuche</a></li>
+            <li><a class="menu-link" href="../trip/">Trip-Suche</a></li>
+        </ul>
+    </nav>
+
+    <main id="main-content">
+        <form id="ab-form" class="ab-form">
+            <input id="ab-station" type="search" list="ab-names" placeholder="Betriebspunkt (z.B. Olten)" autocomplete="off">
+            <datalist id="ab-names"></datalist>
+            <input id="ab-date" type="date">
+            <button type="submit">GO</button>
+        </form>
+        <div class="verkehrstage">
+            <div id="ab-calendar"></div>
+            <div id="ab-list"></div>
+        </div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+    <script src="../shared/navigation.js"></script>
+    <script src="../shared/footer.js"></script>
+</body>
+</html>
