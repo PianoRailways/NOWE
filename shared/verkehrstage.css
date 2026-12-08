@@ -118,7 +118,7 @@ a.vt-day:focus-visible { outline: 2px solid var(--sbb-orange); outline-offset: 2
 .vt-difference {
     margin: 0 0 12px;
     padding: 10px 12px;
-    border-left: 3px solid var(--sbb-orange);
+    border: 3px solid var(--sbb-orange);
     background: var(--board-row);
     font-size: .85em;
 }
