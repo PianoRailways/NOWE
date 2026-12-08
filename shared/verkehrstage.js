@@ -161,8 +161,8 @@ function tableRows(details) {
     const rows = [];
     const row = (kind, stop, cells) => rows.push(`<tr><td class="vt-kind">${kind}</td><td class="vt-stop">${stopReferenceMarkup(stop)}</td>${cells}</tr>`);
     const wide = (html) => `<td class="vt-wide" colspan="2">${html}</td>`;
-    for (const stop of details.stops?.removed || []) row('Halt entfällt', stop, wide('–'));
-    for (const stop of details.stops?.added || []) row('Zusätzlicher Halt', stop, wide('–'));
+    for (const stop of details.stops?.removed || []) row('Hält nicht in', stop, wide('–'));
+    for (const stop of details.stops?.added || []) row('Hält ausserordentlich in', stop, wide('–'));
     for (const change of details.stops?.flags || []) {
         row('Ein-/Ausstieg', change.stop, wide(`${escapeHtml(change.from || '–')} → ${escapeHtml(change.to || '–')}`));
     }
@@ -179,7 +179,7 @@ function tableRows(details) {
         const valueClass = from.includes(':') && to.includes(':') && fromPlatform && toPlatform
             ? (fromPlatform === toPlatform ? 'vt-track-same-platform' : 'vt-track-platform-changed')
             : '';
-        row('Gleis', change.stop, wide(`${trackMarkup(from, change.from_label)} → ${trackMarkup(to, change.to_label, valueClass)}`));
+        row('Gleisänderung', change.stop, wide(`${trackMarkup(from, change.from_label)} → ${trackMarkup(to, change.to_label, valueClass)}`));
     }
     return rows;
 }
