@@ -211,7 +211,7 @@ function storeSignature(PDOStatement $check, PDOStatement $upd, string $key, str
 // Stopp-ID in Haltestelle und internes Gleis trennen.
 // Gleise stehen entweder als UIC:0:Gleis oder als Suffix einer SLOID-Stopp-ID.
 function splitStopId(string $stopId): array {
-    if (preg_match('/^(?:Parent)?(ch:1:sloid:[^:]+)(?::(.*))?$/', $stopId, $m)) {
+    if (preg_match('/^(?:Parent)?(ch:1:sloid:\d+)(?:_gen)?(?::(.*))?$/', $stopId, $m)) {
         return [$m[1], isset($m[2]) ? ltrim($m[2], ':') : ''];
     }
     if (preg_match('/^(?:Parent)?([^:]+):0:(.+)$/', $stopId, $m)) {
