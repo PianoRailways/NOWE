@@ -94,7 +94,7 @@ a.vt-day { text-decoration: none; cursor: pointer; }
 a.vt-day:focus-visible { outline: 2px solid var(--sbb-orange); outline-offset: 2px; }
 .vt-day.vt-dev-stops, .vt-swatch.vt-dev-stops { background: #c62828; color: #fff; }
 .vt-day.vt-dev-times, .vt-swatch.vt-dev-times { background: #ef7d00; color: #1a1a1a; }
-.vt-day.vt-dev-tracks, .vt-swatch.vt-dev-tracks { background: #f3e9a3; color: #1a1a1a; }
+.vt-day.vt-dev-tracks, .vt-swatch.vt-dev-tracks { background: var(--plat-change); color: black; }
 .vt-day.vt-dev-variant, .vt-swatch.vt-dev-variant { background: transparent; color: var(--text-main); box-shadow: inset 0 0 0 1px #9aa; border-style: dashed; }
 /* Tage der geöffneten Fahrt */
 .vt-day.vt-own { border-bottom: 3px solid #fff; line-height: 29px; }
