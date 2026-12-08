@@ -169,6 +169,18 @@ $pdo->exec('CREATE TABLE service_dates (
     PRIMARY KEY (service_id, date)
 ) WITHOUT ROWID');
 
+// Halte der Bahnfahrten je Betriebspunkt, für die Abweichungsansicht (abweichungen.php)
+$pdo->exec('CREATE TABLE stop_trips (
+    base TEXT NOT NULL,
+    trip INTEGER NOT NULL,
+    PRIMARY KEY (base, trip)
+) WITHOUT ROWID');
+
+// GTFS route_type: 2 oder 100er-Bereich = Eisenbahn
+function isRailType(int $type): bool {
+    return $type === 2 || ($type >= 100 && $type < 200);
+}
+
 function openCsv(ZipArchive $zip, string $name, array $required): array {
     $fp = $zip->getStream($name);
     if (!$fp) fail("$name fehlt im ZIP.");
@@ -262,7 +274,7 @@ function importPlatformLabels(PDO $pdo, ZipArchive $zip, string $key): void {
 
 // Abdruck je Fahrt aus stop_times.txt: Halte (Stopp-ID ohne Gleis plus Ein-/Ausstieg), Zeiten, Gleise.
 // Gleise stehen entweder als UIC:0:Gleis oder als Suffix einer SLOID-Stopp-ID.
-function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key): void {
+function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key, array $railRoutes): void {
     if (!COMPARE_STOP_TIMES) return;
     if ($zip->locateName('stop_times.txt') === false) {
         writeLog("[$key] stop_times.txt fehlt, Varianten werden nicht verglichen.");
@@ -276,6 +288,8 @@ function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key): void {
     $check = $pdo->prepare('SELECT sig_stops FROM trips WHERE feed = ? AND trip_id = ? LIMIT 1');
     $upd = $pdo->prepare('UPDATE trips SET sig_stops = ?, sig_times = ?, sig_tracks = ?, sig_detail = ? WHERE feed = ? AND trip_id = ?');
 
+    $railTrips = $pdo->prepare('SELECT rowid, route_id FROM trips WHERE feed = ? AND trip_id = ?');
+    $insStop = $pdo->prepare('INSERT OR IGNORE INTO stop_trips VALUES (?, ?)');
     $current = null;
     $stops = $times = $tracks = '';
     $stopDetails = [];
@@ -283,7 +297,7 @@ function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key): void {
     $pending = 0;
     $broken = false;
     $pdo->beginTransaction();
-    $flush = function () use (&$current, &$stops, &$times, &$tracks, &$stopDetails, &$stored, &$pending, &$broken, $check, $upd, $key, $pdo) {
+    $flush = function () use (&$current, &$stops, &$times, &$tracks, &$stopDetails, &$stored, &$pending, &$broken, $check, $upd, $key, $pdo, $railTrips, $insStop, $railRoutes) {
         if ($current === null) return;
         $json = json_encode($stopDetails, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $compressed = gzcompress($json, 6);
@@ -292,6 +306,11 @@ function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key): void {
         $res = storeSignature($check, $upd, $key, $current, $stops, $times, $tracks, $detail);
         if ($res === 1) $stored++;
         elseif ($res === -1) $broken = true;
+        $railTrips->execute([$key, $current]);
+        foreach ($railTrips->fetchAll(PDO::FETCH_NUM) as [$rowId, $routeId]) {
+            if (!isset($railRoutes[$routeId])) continue;
+            foreach ($stopDetails as $stop) $insStop->execute([$stop['id'], $rowId]);
+        }
         if (++$pending >= 20000) {
             $pdo->commit();
             $pdo->beginTransaction();
@@ -326,6 +345,7 @@ function importStopSignatures(PDO $pdo, ZipArchive $zip, string $key): void {
     $pdo->commit();
     if ($broken) {
         $pdo->exec("UPDATE trips SET sig_stops = NULL, sig_times = NULL, sig_tracks = NULL, sig_detail = NULL WHERE feed = " . $pdo->quote($key));
+        $pdo->exec("DELETE FROM stop_trips WHERE trip IN (SELECT rowid FROM trips WHERE feed = " . $pdo->quote($key) . ")");
         writeLog("[$key] WARNUNG: stop_times.txt ist nicht nach trip_id gruppiert, Abdrücke verworfen. Varianten werden nur als 'andere Variante' erkannt.");
     } else {
         writeLog("[$key] Abdrücke gespeichert: $stored");
@@ -424,11 +444,14 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
     $routeAgencyColumn = $routeColumns['agency_id'] ?? null;
     $defaultAgencyId = count($feedAgencyIds) === 1 ? (string)array_key_first($feedAgencyIds) : '';
     $routeAgencies = [];
+    $routeTypeColumn = $routeColumns['route_type'] ?? null;
+    $railRoutes = [];
     while (($r = fgetcsv($fp, 0, ',', '"', '')) !== false) {
         if (count($r) < $routeCount) continue;
         $routeId = trim($r[$routeColumns['route_id']]);
         $agencyId = $routeAgencyColumn !== null ? trim($r[$routeAgencyColumn]) : '';
         $routeAgencies[$routeId] = $agencyId !== '' ? $agencyId : $defaultAgencyId;
+        if ($routeTypeColumn !== null && isRailType((int)$r[$routeTypeColumn])) $railRoutes[$routeId] = true;
     }
     fclose($fp);
 
@@ -472,7 +495,7 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
     fclose($fp);
     $pdo->commit();
     importPlatformLabels($pdo, $zip, $key);
-    importStopSignatures($pdo, $zip, $key);
+    importStopSignatures($pdo, $zip, $key, $railRoutes);
     $zip->close();
     writeLog("[$key] Trips gespeichert: $count, übersprungen: $skipped");
     writeLog("[$key] Ohne SJYID: $derived abgeleitet (ojp:...), $unresolved nicht ableitbar");
