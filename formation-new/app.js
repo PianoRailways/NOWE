@@ -995,7 +995,15 @@ function renderWagon(vehicle, stopData, vIdx, index, ordered, stopIdx) {
     const currentStop = window.formationData.stops[stopIdx];
     const willBePutAwayHere = props.vehicleWillBePutAway === true
         && props.toStop?.uic === currentStop?.uic;
-    const status = props.closed === true ? 'gesperrt' : willBePutAwayHere ? 'wird abgestellt' : '';
+    // Fahrzeug endet vor dem Zielbahnhof des Zuges (wird hier abgehängt)
+    const lastStop = window.formationData.stops.at(-1);
+    const endsHere = props.toStop?.uic === currentStop?.uic
+        && currentStop?.uic !== lastStop?.uic;
+    const nextNumber = props.vehicleRelation?.nextVehicleJourney?.trainMetaInformation?.trainNumber;
+    const status = props.closed === true ? 'gesperrt'
+        : willBePutAwayHere ? 'wird abgestellt'
+        : endsHere ? (nextNumber ? `ab hier ${nextNumber}` : 'endet hier')
+        : '';
     return `<div class="wagon-unit" style="--wagon-scale:${wagonScale(vehicle)}">
         <button class="wagon-card ${isLoco ? 'wagon-loco' : ''} ${!hasSeats ? 'wagon-empty' : ''} ${props.numberRestaurantSpace > 0 ? 'wagon-restaurant' : ''}" type="button" data-stop-index="${stopIdx}" data-wagon-index="${index}" ${isLoco ? 'disabled' : ''}>
             <span class="wagon-class-bar"></span><span class="wagon-badges">${badges}</span><span class="wagon-number">${number}</span>${status ? `<small class="wagon-status">${status}</small>` : ''}
