@@ -105,7 +105,7 @@ function collectDays(data) {
     const own = new Set(data.dates || []);
     const info = new Map();
     if (Array.isArray(data.days) && data.days.length) {
-        for (const d of data.days) info.set(d.date, { kind: d.kind || 'soll', sjyid: d.sjyid, own: own.has(d.date), details: d.details || null });
+        for (const d of data.days) info.set(d.date, { kind: d.kind || 'soll', sjyid: d.sjyid, own: own.has(d.date), details: d.details || null, soll: d.soll || '' });
     } else {
         for (const date of own) info.set(date, { kind: 'soll', sjyid: data.sjyid, own: true, details: null });
     }
@@ -303,7 +303,7 @@ export async function showVerkehrstage(container, sjyids, { markedDate = '', tri
         }
         container._vtState = state;
         setContent(container, {
-            difference: renderDifference(state.info.get(markedDate), markedDate, data.soll),
+            difference: renderDifference(state.info.get(markedDate), markedDate, state.info.get(markedDate)?.soll || data.soll),
             calendar: renderCalendar(state),
         });
         resolveStopNames(container, tripStops, data.names);

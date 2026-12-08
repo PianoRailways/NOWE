@@ -178,17 +178,24 @@ try {
         : 'NULL AS sig_stops, NULL AS sig_times, NULL AS sig_tracks';
     $detail = in_array('sig_detail', $cols, true) ? 't.sig_detail' : 'NULL AS sig_detail';
 
+    // Jedes Fahrplanjahr (Feed) hat sein eigenes Soll
+    $feedColumn = in_array('feed', $cols, true) ? 't.feed' : "'' AS feed";
+
     // Alle Varianten dieser Zugnummer mit ihren Tagen
     $stmt = $pdo->prepare("
-        SELECT t.sjyid, $sig, $detail, d.date
+        SELECT t.sjyid, $feedColumn, $sig, $detail, d.date
         FROM trips t
         JOIN service_dates d ON d.service_id = t.service_id
         WHERE $variantWhere
     ");
     $stmt->execute($variantParams);
 
-    $variants = [];   // sjyid => date/signature combinations
+    $feeds = [];   // feed => sjyid => date/signature combinations
+    $own = [];
     foreach ($stmt->fetchAll() as $row) {
+        if ($row['sjyid'] === $sjyid) $own[(int)$row['date']] = true;
+        $variants = &$feeds[$row['feed']];
+        $variants ??= [];
         $id = $row['sjyid'];
         $date = (int)$row['date'];
         $signature = [
@@ -215,67 +222,75 @@ try {
             ];
         }
         $variants[$id]['signatures'][$signatureKey]['dates'][$date] = true;
+        unset($variants);
     }
 
-    if (!$variants) {
+    if (!$feeds) {
         echo json_encode(['sjyid' => $sjyid, 'number' => $number, 'dates' => [], 'days' => [], 'window' => $window], JSON_UNESCAPED_SLASHES);
         exit;
     }
 
-    $own = isset($variants[$sjyid]) ? array_keys($variants[$sjyid]['dates']) : [];
+    $own = array_keys($own);
     sort($own);
-
-    // Soll: Variante mit den meisten Tagen, bei Gleichstand die kleinere SJYID
-    $soll = null;
-    foreach ($variants as $id => $v) {
-        if ($soll === null
-            || count($v['dates']) > count($variants[$soll]['dates'])
-            || (count($v['dates']) === count($variants[$soll]['dates']) && strcmp($id, $soll) < 0)) {
-            $soll = $id;
-        }
-    }
-
-    // Eine SJYID kann je nach Betriebstag mehrere Fahrplan-Signaturen haben.
-    // Als Soll-Signatur dient die innerhalb der häufigsten SJYID meistgenutzte.
-    $sollSignatureKey = null;
-    foreach ($variants[$soll]['signatures'] as $key => $signature) {
-        if ($sollSignatureKey === null
-            || count($signature['dates']) > count($variants[$soll]['signatures'][$sollSignatureKey]['dates'])
-            || (count($signature['dates']) === count($variants[$soll]['signatures'][$sollSignatureKey]['dates']) && strcmp($key, $sollSignatureKey) < 0)) {
-            $sollSignatureKey = $key;
-        }
-    }
-    $sollRecord = $variants[$soll]['signatures'][$sollSignatureKey]['signature'];
-
-    // Je Tag die gültige Variante: das Soll, sonst die geöffnete Fahrt, sonst die kleinste SJYID
-    $allDates = [];
-    foreach ($variants as $v) foreach ($v['dates'] as $d => $_) $allDates[$d] = true;
-    ksort($allDates);
+    ksort($feeds);
 
     $days = [];
-    foreach (array_keys($allDates) as $d) {
-        if (isset($variants[$soll]['dates'][$d])) {
-            $pick = $soll;
-        } elseif (isset($variants[$sjyid]['dates'][$d])) {
-            $pick = $sjyid;
-        } else {
-            $pick = null;
-            foreach ($variants as $id => $v) {
-                if (isset($v['dates'][$d]) && ($pick === null || strcmp($id, $pick) < 0)) $pick = $id;
+    $sollIds = [];
+    foreach ($feeds as $variants) {
+        // Soll: Variante mit den meisten Tagen, bei Gleichstand die kleinere SJYID
+        $soll = null;
+        foreach ($variants as $id => $v) {
+            if ($soll === null
+                || count($v['dates']) > count($variants[$soll]['dates'])
+                || (count($v['dates']) === count($variants[$soll]['dates']) && strcmp($id, $soll) < 0)) {
+                $soll = $id;
             }
         }
-        $daySignatures = $variants[$pick]['dates'][$d];
-        if (isset($daySignatures[$sollSignatureKey])) {
-            $dayRecord = $daySignatures[$sollSignatureKey];
-        } else {
-            $daySignatureKeys = array_keys($daySignatures);
-            sort($daySignatureKeys, SORT_STRING);
-            $dayRecord = $daySignatures[$daySignatureKeys[0]];
+
+        // Eine SJYID kann je nach Betriebstag mehrere Fahrplan-Signaturen haben.
+        // Als Soll-Signatur dient die innerhalb der häufigsten SJYID meistgenutzte.
+        $sollSignatureKey = null;
+        foreach ($variants[$soll]['signatures'] as $key => $signature) {
+            if ($sollSignatureKey === null
+                || count($signature['dates']) > count($variants[$soll]['signatures'][$sollSignatureKey]['dates'])
+                || (count($signature['dates']) === count($variants[$soll]['signatures'][$sollSignatureKey]['dates']) && strcmp($key, $sollSignatureKey) < 0)) {
+                $sollSignatureKey = $key;
+            }
         }
-        $kind = classify($sollRecord['signature'], $dayRecord['signature']);
-        $differences = $kind === 'soll' ? null : compareDetails($sollRecord['details'], $dayRecord['details'], $labelLookup);
-        $days[] = ['date' => fmt($d), 'sjyid' => $pick, 'kind' => $kind, 'details' => $differences];
+        $sollRecord = $variants[$soll]['signatures'][$sollSignatureKey]['signature'];
+
+        // Je Tag die gültige Variante: das Soll, sonst die geöffnete Fahrt, sonst die kleinste SJYID
+        $allDates = [];
+        foreach ($variants as $v) foreach ($v['dates'] as $d => $_) $allDates[$d] = true;
+        ksort($allDates);
+
+        foreach (array_keys($allDates) as $d) {
+            if (isset($variants[$soll]['dates'][$d])) {
+                $pick = $soll;
+            } elseif (isset($variants[$sjyid]['dates'][$d])) {
+                $pick = $sjyid;
+            } else {
+                $pick = null;
+                foreach ($variants as $id => $v) {
+                    if (isset($v['dates'][$d]) && ($pick === null || strcmp($id, $pick) < 0)) $pick = $id;
+                }
+            }
+            $daySignatures = $variants[$pick]['dates'][$d];
+            if (isset($daySignatures[$sollSignatureKey])) {
+                $dayRecord = $daySignatures[$sollSignatureKey];
+            } else {
+                $daySignatureKeys = array_keys($daySignatures);
+                sort($daySignatureKeys, SORT_STRING);
+                $dayRecord = $daySignatures[$daySignatureKeys[0]];
+            }
+            $kind = classify($sollRecord['signature'], $dayRecord['signature']);
+            $differences = $kind === 'soll' ? null : compareDetails($sollRecord['details'], $dayRecord['details'], $labelLookup);
+            $days[] = ['date' => fmt($d), 'sjyid' => $pick, 'kind' => $kind, 'details' => $differences, 'soll' => $soll];
+        }
+        $sollIds[] = $soll;
     }
+    usort($days, fn($a, $b) => strcmp($a['date'], $b['date']));
+    $soll = end($sollIds);
 
     // Klartextnamen aller Halte, die in den Abweichungen vorkommen (Tabelle stop_names, ältere Datenbanken haben sie nicht)
     $names = [];
