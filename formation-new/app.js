@@ -260,6 +260,7 @@ async function fetchFormation() {
                 <span class="related-journey-values" id="nextTrainNumber">-</span>
             </div>
         </div>
+        <div class="unit-links" id="unitLinks"></div>
         <section class="verkehrstage" id="verkehrstage"></section>
     `;
 
@@ -284,6 +285,7 @@ async function fetchFormation() {
     syncFormationUrl(train, successfulEvu, operationDate);
 
     updateRelatedJourneys(foundData.relationships || []);
+    renderUnitLinks(successfulEvu, operationDate, train);
 
     sharedStopChain.renderStopChain(window.formationData, {
         expandable: true,
@@ -492,6 +494,120 @@ function updateRelatedJourneys(relationships) {
     render('nextTrainNumber', relatedMetas('N'));
 }
 
+// Zugteile, die unterwegs dazukommen oder enden. Dafür liefert die API keine
+// relationships, darum Suche über die EVN in den Zügen am selben Bahnhof.
+const MAX_LINK_CANDIDATES = 8;
+
+function renderUnitLinks(evu, date, train) {
+    const container = document.getElementById('unitLinks');
+    const { stops, formations } = window.formationData;
+    const units = new Map();
+    for (const formation of formations) {
+        for (const vehicle of formation.formationVehicles || []) {
+            const id = vehicle.vehicleIdentifier || {};
+            const key = id.parentEvn || id.evn;
+            if (!key || units.has(key)) continue;
+            units.set(key, { key, evn: id.evn, ...vehicleRange(vehicle) });
+        }
+    }
+
+    for (const unit of units.values()) {
+        const digits = unit.key.replace(/\D/g, '');
+        const name = digits.length === 12 ? `${digits.slice(5, 8)} ${digits.slice(8, 11)}` : unit.key;
+        const cases = [];
+        if (stopIndexByUic(unit.from?.uic) > 0) cases.push({ direction: 'V', stop: unit.from, text: 'ab' });
+        const end = stopIndexByUic(unit.to?.uic);
+        if (end >= 0 && end < stops.length - 1) cases.push({ direction: 'N', stop: unit.to, text: 'bis' });
+
+        for (const { direction, stop, text } of cases) {
+            const row = document.createElement('div');
+            row.className = 'related-journey';
+            const label = document.createElement('span');
+            label.className = 'related-journey-label';
+            label.textContent = `${name} ${text} ${stopLabel(stop.uic, stop.name)}`;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'unit-link-button';
+            button.textContent = direction === 'V' ? 'Vorleistung suchen' : 'Folgeleistung suchen';
+            button.addEventListener('click', async () => {
+                button.disabled = true;
+                button.textContent = 'Suche…';
+                try {
+                    const at = stops[stopIndexByUic(stop.uic)];
+                    const found = await findUnitJourney(unit.evn, stop.uic,
+                        direction === 'N' ? at.arrivalTime : at.departureTime, direction, evu, date, train);
+                    if (!found) {
+                        button.textContent = 'Nicht gefunden';
+                        button.disabled = false;
+                        return;
+                    }
+                    const link = document.createElement('a');
+                    link.className = 'related-journey-value';
+                    link.textContent = found;
+                    link.href = withCountdownParam(`./?${new URLSearchParams({ train: found, evu, date })}`);
+                    button.replaceWith(link);
+                } catch (error) {
+                    console.warn('Zugteil-Suche fehlgeschlagen', error);
+                    button.textContent = 'Fehler, nochmals';
+                    button.disabled = false;
+                }
+            });
+            row.append(label, button);
+            container.append(row);
+        }
+    }
+}
+
+async function findUnitJourney(evn, uic, time, direction, evu, date, currentTrain) {
+    const reference = Date.parse(time);
+    const type = direction === 'N' ? 'departure' : 'arrival';
+    const start = new Date(direction === 'N' ? reference : reference - 90 * 60000).toISOString();
+    const now = new Date().toISOString();
+    const response = await fetch('../proxy.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/xml' },
+        body: `<?xml version="1.0" encoding="UTF-8"?>
+<OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0"><OJPRequest><siri:ServiceRequest>
+<siri:RequestTimestamp>${now}</siri:RequestTimestamp><siri:RequestorRef>NOWE26</siri:RequestorRef>
+<OJPStopEventRequest><siri:RequestTimestamp>${now}</siri:RequestTimestamp>
+<Location><PlaceRef><StopPlaceRef>${uic}</StopPlaceRef></PlaceRef><DepArrTime>${start}</DepArrTime></Location>
+<Params><NumberOfResults>60</NumberOfResults><StopEventType>${type}</StopEventType></Params>
+</OJPStopEventRequest></siri:ServiceRequest></OJPRequest></OJP>`
+    });
+    if (!response.ok) throw new Error(`OJP ${response.status}`);
+    const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
+    const byName = (node, name) => node.getElementsByTagNameNS('*', name)[0];
+
+    const candidates = [...xml.getElementsByTagNameNS('*', 'StopEventResult')]
+        .map((result) => {
+            const call = byName(result, 'ThisCall');
+            const times = call && byName(call, type === 'departure' ? 'ServiceDeparture' : 'ServiceArrival');
+            const mode = byName(result, 'PtMode')?.textContent;
+            return {
+                number: byName(result, 'TrainNumber')?.textContent,
+                time: Date.parse(times && byName(times, 'TimetabledTime')?.textContent),
+                rail: mode === 'rail'
+            };
+        })
+        .filter((c) => c.rail && c.number && c.number !== String(currentTrain)
+            && (direction === 'N' ? c.time >= reference : c.time <= reference))
+        // Zeitlich nächste zuerst
+        .sort((a, b) => Math.abs(a.time - reference) - Math.abs(b.time - reference))
+        .slice(0, MAX_LINK_CANDIDATES);
+
+    for (const { number } of candidates) {
+        const reply = await fetch(`./proxy.php?${new URLSearchParams({ trainNumber: number, operationDate: date, evu })}`);
+        if (reply.status === 429) throw new Error('Rate Limit');
+        const text = await reply.text();
+        let data;
+        try { data = JSON.parse(text.slice(text.indexOf('{'))); } catch { continue; }
+        const contains = (data.formations || []).some((formation) =>
+            (formation.formationVehicles || []).some((vehicle) => vehicle.vehicleIdentifier?.evn === evn));
+        if (contains) return number;
+    }
+    return null;
+}
+
 const FLIP_DIRECTION = true;
 const DIRECTION_ARROW = FLIP_DIRECTION ? '→' : '←';
 
@@ -601,6 +717,25 @@ function vehicleCoversStop(vehicle, stopIdx, stop) {
     const from = stopIndexByUic(vehicle.vehicleProperties?.fromStop?.uic);
     const to = stopIndexByUic(vehicle.vehicleProperties?.toStop?.uic);
     return from === -1 || to === -1 || (from <= stopIdx && stopIdx <= to);
+}
+
+// Die API teilt den Lauf in Abschnitte. fromStop/toStop gelten nur je Abschnitt,
+// der echte Laufweg eines Fahrzeugs ergibt sich erst über alle Abschnitte.
+function vehicleRange(vehicle) {
+    const evn = vehicle.vehicleIdentifier?.evn;
+    let from = vehicle.vehicleProperties?.fromStop;
+    let to = vehicle.vehicleProperties?.toStop;
+    if (!evn) return { from, to };
+    for (const formation of window.formationData.formations) {
+        for (const other of formation.formationVehicles || []) {
+            if (other.vehicleIdentifier?.evn !== evn) continue;
+            const start = other.vehicleProperties?.fromStop;
+            const end = other.vehicleProperties?.toStop;
+            if (stopIndexByUic(start?.uic) >= 0 && stopIndexByUic(start.uic) < stopIndexByUic(from?.uic)) from = start;
+            if (stopIndexByUic(end?.uic) > stopIndexByUic(to?.uic)) to = end;
+        }
+    }
+    return { from, to };
 }
 
 function formationForStop(stopIdx) {
@@ -990,10 +1125,10 @@ function renderWagon(vehicle, stopData, vIdx, index, ordered, stopIdx) {
     const number = Number(vehicle.number) > 0 ? vehicle.number : parsed?.number || '';
     const currentStop = window.formationData.stops[stopIdx];
     const willBePutAwayHere = props.vehicleWillBePutAway === true
-        && props.toStop?.uic === currentStop?.uic;
+        && vehicleRange(vehicle).to?.uic === currentStop?.uic;
     // Fahrzeug endet vor dem Zielbahnhof des Zuges (wird hier abgehängt)
     const lastStop = window.formationData.stops.at(-1);
-    const endsHere = props.toStop?.uic === currentStop?.uic
+    const endsHere = vehicleRange(vehicle).to?.uic === currentStop?.uic
         && currentStop?.uic !== lastStop?.uic;
     const nextNumber = props.vehicleRelation?.nextVehicleJourney?.trainMetaInformation?.trainNumber;
     const status = props.closed === true ? 'gesperrt'
@@ -1014,7 +1149,7 @@ function showDetails(vehicle, stop) {
     const accessibility = props.accessibilityProperties || {};
     const stopData = stopEntryFor(vehicle, stop);
     const willBePutAwayHere = props.vehicleWillBePutAway === true
-        && props.toStop?.uic === stop?.uic;
+        && vehicleRange(vehicle).to?.uic === stop?.uic;
     const parsed = parseFormationShort(stop.formationShort?.formationShortString)
         .find((item) => item.number !== null && Number(vehicle.number) === item.number);
     const parserChips = parsed ? [...parsed.attrs].map((attr) => `<span class="attribute-chip">${attr}</span>`).join('') : '';
@@ -1041,7 +1176,7 @@ function showDetails(vehicle, stop) {
                 <div class="detail-row"><span class="detail-label">EVN:</span> <span class="detail-value detail-value--small">${vehicle.vehicleIdentifier?.evn || '-'}</span></div>
                 ${vehicle.vehicleIdentifier?.parentEvn ? `<div class="detail-row"><span class="detail-label">Parent-EVN:</span> <span class="detail-value detail-value--small">${vehicle.vehicleIdentifier.parentEvn}</span></div>` : ''}
                 <div class="detail-row"><span class="detail-label">Velohaken:</span> <span class="detail-value">${props.numberBikeHooks || 0}</span></div>
-                <div class="detail-row"><span class="detail-label">Verkehrt ab/bis:</span> <span class="detail-value">${props.fromStop?.name || '-'} / ${props.toStop?.name || '-'}</span></div>
+                <div class="detail-row"><span class="detail-label">Verkehrt ab/bis:</span> <span class="detail-value">${vehicleRange(vehicle).from?.name || '-'} / ${vehicleRange(vehicle).to?.name || '-'}</span></div>
                 ${props.vehicleWillBePutAway === true ? `<div class="detail-row"><span class="detail-label">Wird abgestellt in:</span> <span class="detail-value">${stopLabel(props.toStop?.uic, props.toStop?.name)}</span></div>` : ''}
                 ${((props.trolleyStatus && props.trolleyStatus !== 'Normal') && props.trolleyStatus !== 'RestaurantUnbedient') ? `<div class="detail-row"><span class="detail-label">Zustand:</span> <span class="detail-value">${props.trolleyStatus}</span></div>` : ''}
                 ${(parsed?.unserved || props.trolleyStatus === 'RestaurantUnbedient') ? '<div class="detail-row"><span class="detail-label">Restaurant:</span> <span class="detail-value">nicht bedient</span></div>' : ''}
