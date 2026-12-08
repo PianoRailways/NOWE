@@ -1,6 +1,6 @@
 <?php
 // Abweichungen vom Soll an einem Betriebspunkt (nur Bahn), aus der GTFS-Datenbank.
-//   ?q=Ols                                    Namensvorschläge
+//   ?q=Lang&exact[]=Langenthal                Namensvorschläge, exact = Namen zum DiDok-Kürzel (zuerst)
 //   ?station=Olten&month=2027-01              Anzahl Abweichungen je Tag und Art
 //   ?station=Olten&date=2027-01-12            Liste der abweichenden Züge
 // Soll = je Zug und Fahrplanjahr der häufigste Stand an diesem Betriebspunkt.
@@ -58,7 +58,16 @@ try {
             AND EXISTS (SELECT 1 FROM stop_trips s WHERE s.base = n.base)
             ORDER BY n.name LIKE ? DESC, length(n.name), n.name LIMIT 12');
         $stmt->execute(['%' . $q . '%', $q . '%']);
-        respond(['names' => $stmt->fetchAll(PDO::FETCH_COLUMN)]);
+        $names = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        // Namen aus dem Kürzel nur anbieten, wenn dort Züge halten
+        $check = $pdo->prepare('SELECT 1 FROM stop_names n JOIN stop_trips s ON s.base = n.base WHERE n.name = ? LIMIT 1');
+        $matches = [];
+        foreach (array_slice((array)($_GET['exact'] ?? []), 0, 10) as $name) {
+            $check->execute([(string)$name]);
+            if ($check->fetchColumn()) $matches[] = (string)$name;
+        }
+        respond(['matches' => $matches, 'names' => array_values(array_diff($names, $matches))]);
     }
 
     $station = trim((string)($_GET['station'] ?? ''));

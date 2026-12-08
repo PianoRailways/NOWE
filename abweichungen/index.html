@@ -52,8 +52,10 @@
 
     <main id="main-content">
         <form id="ab-form" class="ab-form">
-            <input id="ab-station" type="search" list="ab-names" placeholder="Betriebspunkt (z.B. Olten)" autocomplete="off">
-            <datalist id="ab-names"></datalist>
+            <div class="ab-search">
+                <input id="ab-station" type="text" placeholder="Bahnhof / Kürzel" autocomplete="off" autocorrect="off" spellcheck="false">
+                <ul id="ab-dropdown" hidden></ul>
+            </div>
             <input id="ab-date" type="date">
             <button type="submit">GO</button>
         </form>

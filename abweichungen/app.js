@@ -1,4 +1,6 @@
 // Abweichungen vom Soll je Betriebspunkt: Monatskalender und Tagesliste (GTFS/abweichungen.php).
+import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
+
 const ENDPOINT = '../GTFS/abweichungen.php';
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 // Reihenfolge = Gewicht, die erste vorhandene Art färbt den Tag
@@ -100,26 +102,68 @@ function show() {
     showDay().catch(fail);
 }
 
-$('ab-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    state.station = $('ab-station').value.trim();
+// Eigene Vorschlagsliste, DiDok-Kürzel zuerst
+let timer;
+let search = 0; // verwirft Antworten zu älteren Eingaben
+
+function closeDropdown() {
+    clearTimeout(timer);
+    search++;
+    $('ab-dropdown').hidden = true;
+}
+
+async function suggest(q) {
+    const id = ++search;
+    await initDidokSources();
+    const query = new URLSearchParams({ q });
+    for (const name of resolveAbbreviations(q)) query.append('exact[]', name);
+    const { matches, names } = await load(query);
+    if (id !== search) return null;
+    const item = (name, code = '') => `<li data-name="${esc(name)}"><span>${esc(name)}</span><span class="ab-code">${esc(code)}</span></li>`;
+    $('ab-dropdown').innerHTML = matches.map((n) => item(n, q.toUpperCase())).join('') + names.map((n) => item(n)).join('');
+    $('ab-dropdown').hidden = !matches.length && !names.length;
+    return [...matches, ...names];
+}
+
+function choose(name) {
+    closeDropdown();
+    state.station = name;
     state.date = $('ab-date').value || today;
+    $('ab-station').value = name;
     $('ab-station').blur();
-    if (state.station) show();
+    show();
+}
+
+// Enter oder GO: getippter Text wird zum ersten Vorschlag
+$('ab-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = $('ab-station').value.trim();
+    if (!value) return;
+    if (value === state.station) return choose(value);
+    clearTimeout(timer);
+    try {
+        const found = await suggest(value);
+        if (found) choose(found.find((n) => n.toLowerCase() === value.toLowerCase()) || found[0] || value);
+    } catch (error) { fail(error); }
 });
 
-let timer;
 $('ab-station').addEventListener('input', (event) => {
-    clearTimeout(timer);
+    closeDropdown();
     const q = event.target.value.trim();
     if (q.length < 2) return;
-    timer = setTimeout(async () => {
-        try {
-            const { names } = await load({ q });
-            $('ab-names').innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
-        } catch (error) { fail(error); }
-    }, 250);
+    timer = setTimeout(() => suggest(q).catch(fail), 250);
 });
+
+$('ab-dropdown').addEventListener('click', (event) => {
+    const item = event.target.closest('li');
+    if (item) choose(item.dataset.name);
+});
+
+document.addEventListener('click', (event) => {
+    if (!event.target.closest('.ab-search, .ab-form button')) closeDropdown();
+});
+
+initDidokSources();
 
 $('ab-calendar').addEventListener('click', (event) => {
     const button = event.target.closest('button');
