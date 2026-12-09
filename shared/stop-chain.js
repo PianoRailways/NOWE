@@ -194,12 +194,11 @@ export function stopTripRefresh(state) {
 
 export async function refreshTrip(state) {
     if (state.refreshRunning || document.hidden || !state.trip) return;
-    const journeyId = state.trip.swissJourneyId || state.trip.sjyid || state.trip.journeyId;
+    const journeyId = state.refreshJourneyId;
     if (!journeyId) return;
     state.refreshRunning = true;
     try {
-        const date = state.trip.operatingDay || document.getElementById('date')?.value || document.getElementById('trip-date')?.value;
-        const updated = await fetchTripInfo(journeyId, date);
+        const updated = await fetchTripInfo(journeyId, state.refreshOperatingDay);
         updateTripRows(state, updated);
         if (updated?.isFinal) stopTripRefresh(state);
     } finally {
@@ -210,6 +209,8 @@ export async function refreshTrip(state) {
 export function startTripRefresh(state) {
     stopTripRefresh(state);
     if (!state.trip) return;
+    state.refreshJourneyId = state.trip.swissJourneyId || state.trip.sjyid || state.trip.journeyId;
+    state.refreshOperatingDay = state.trip.operatingDay;
     state.refreshTimer = window.setInterval(() => refreshTrip(state), 15000);
     state.markerTimer = window.setInterval(() => updateVehicleMarker(state), 10000);
 }
