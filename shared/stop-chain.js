@@ -199,6 +199,20 @@ export async function refreshTrip(state) {
     state.refreshRunning = true;
     try {
         const updated = await fetchTripInfo(journeyId, state.refreshOperatingDay);
+        if (
+            !updated?.stops
+            || updated.stops.length !== state.trip.stops.length
+            || updated.stops[0].departure.timetabled !== state.trip.stops[0].departure.timetabled
+            || updated.stops.at(-1).arrival.timetabled !== state.trip.stops.at(-1).arrival.timetabled
+        ) {
+            console.warn('Trip-Refresh verworfen', {
+                requested: { id: state.refreshJourneyId, day: state.refreshOperatingDay },
+                got: { id: updated?.swissJourneyId, day: updated?.operatingDay },
+                firstOld: state.trip.stops[0]?.departure?.timetabled,
+                firstNew: updated?.stops?.[0]?.departure?.timetabled
+            });
+            return;
+        }
         updateTripRows(state, updated);
         if (updated?.isFinal) stopTripRefresh(state);
     } finally {
