@@ -131,7 +131,8 @@ input::focus {
     flex-wrap: wrap;
 }
 
-#input-section input {
+#input-section input,
+#input-section select {
     background: white;
     border: 1px solid rgba(255,255,255,0.15);
     color: black;
@@ -144,7 +145,8 @@ input::focus {
 #input-section select,
 #input-section button { font-size: 16px; }
 
-#evu { flex: 0 1 120px; }
+#evu, #evu-select { flex: 0 1 120px; }
+#evu[hidden] { display: none; }
 #trainNumber { flex: 1; min-width: 100px; }
 #date { flex: 0 1 150px; }
 
