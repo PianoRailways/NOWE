@@ -1204,7 +1204,7 @@ async function findNearbyStations() {
     }
 
     button.disabled = true;
-    button.textContent = '📍 Suche läuft…';
+    button.textContent = '📍 …';
     closeDropdown();
 
     try {
@@ -1245,7 +1245,7 @@ async function findNearbyStations() {
         showStatus(message, 'error');
     } finally {
         button.disabled = false;
-        button.textContent = '📍 In meiner Nähe';
+        button.textContent = '📍';
     }
 }
 
