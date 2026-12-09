@@ -310,7 +310,8 @@ body {
     background: #07163a;
     overflow-x: auto;
     position: sticky;
-    top: var(--header-h, calc(52px + env(safe-area-inset-top)));
+    /* 1px Überlappung unter den Header (z-index 20), sonst blitzt bei Subpixel-Höhen ein Spalt */
+    top: calc(var(--header-h, calc(52px + env(safe-area-inset-top))) - 1px);
     z-index: 15;
     border-bottom: 1px solid var(--border);
     scrollbar-width: none;
