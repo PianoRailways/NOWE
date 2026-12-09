@@ -1,4 +1,5 @@
 import { resolveOperatorName } from '../shared/operators.js';
+import { categoryFromMode } from '../shared/service-category.js';
 // ─── Konfiguration ────────────────────────────────────────────────────────────
 
 const TRIP_API_CONFIG = {
@@ -176,14 +177,14 @@ function parseTripInfoResponse(xmlString, swissJourneyId, operatingDay) {
         serviceAttributes.push({ text, code: attr.getElementsByTagName('Code')[0]?.textContent?.trim() || '' });
     }
 
-    // Kategorie: ProductCategory/ShortName/Text, Fallback Mode/ShortName/Text
+    // Kategorie: ProductCategory/ShortName/Text, Fallback Mode/ShortName/Text, dann PtMode (z.B. bus -> B)
     const prodCat = svc.getElementsByTagName('ProductCategory')[0];
     const category = prodCat
         ? prodCat.getElementsByTagName('ShortName')[0]
-              ?.getElementsByTagName('Text')[0]?.textContent?.trim() || publicCode
+              ?.getElementsByTagName('Text')[0]?.textContent?.trim() || categoryFromMode(svc) || publicCode
         : (svc.getElementsByTagName('Mode')[0]
               ?.getElementsByTagName('ShortName')[0]
-              ?.getElementsByTagName('Text')[0]?.textContent?.trim() || publicCode);
+              ?.getElementsByTagName('Text')[0]?.textContent?.trim() || categoryFromMode(svc) || publicCode);
 
     // ── PreviousCalls (schon abgefahrene Stops) ─────────────────────────────
     const previousCalls = result.getElementsByTagName('PreviousCall');

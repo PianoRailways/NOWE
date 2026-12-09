@@ -1,5 +1,6 @@
 import { initDidokSources, resolveAbbreviation } from '../script/didok-sources.js';
 import { resolveOperatorName } from '../shared/operators.js';
+import { categoryFromMode } from '../shared/service-category.js';
 
 const API_CONFIG = {
     PROXY_URL: './proxy.php',
@@ -725,7 +726,7 @@ function parseOJPResponse(xmlString) {
 
         departures.push({
 			stopName,
-            cat: getText(service, 'ShortName') ?? '??',
+            cat: getText(service, 'ShortName') ?? categoryFromMode(service) ?? '??',
             line: getText(service, 'PublishedServiceName') ?? '??',
             journeyNumber,
             unplanned,
