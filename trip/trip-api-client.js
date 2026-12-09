@@ -167,6 +167,15 @@ function parseTripInfoResponse(xmlString, swissJourneyId, operatingDay) {
                       || '';
     const operatorName = resolveOperatorName(operatorRef, g(svc, 'OperatorName'));
 
+    // Service-Attribute (Fahrplanänderung, Niederflur, ...) wie in der Abfahrtstabelle
+    const serviceAttributes = [];
+    for (const attr of svc.getElementsByTagName('Attribute')) {
+        const text = attr.getElementsByTagName('UserText')[0]
+            ?.getElementsByTagName('Text')[0]?.textContent?.trim();
+        if (!text) continue;
+        serviceAttributes.push({ text, code: attr.getElementsByTagName('Code')[0]?.textContent?.trim() || '' });
+    }
+
     // Kategorie: ProductCategory/ShortName/Text, Fallback Mode/ShortName/Text
     const prodCat = svc.getElementsByTagName('ProductCategory')[0];
     const category = prodCat
@@ -305,6 +314,7 @@ function parseTripInfoResponse(xmlString, swissJourneyId, operatingDay) {
         destination, 
         operatorRef, 
         operatorName,
+        serviceAttributes,
         stops,
         situations    // ← Situations hinzufügen
     };

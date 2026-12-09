@@ -41,3 +41,36 @@ export function renderTripHeader(trip, { links = 'trip' } = {}) {
         <span class="trip-header__dest">→ ${trip.destination || ''}</span>
     </div>`;
 }
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
+
+// Trip-ID, Betreiber und Attribute als Fusszeile unter der Perlschnur, gleich wie in der Abfahrtstabelle.
+// Die Trip-ID wird beim Antippen in die Zwischenablage kopiert.
+export function renderTripMeta(trip) {
+    if (!trip) return '';
+    const parts = [];
+    const tripId = trip.swissJourneyId || '';
+    if (tripId) parts.push(`<span class="meta-journeyref" data-copy="${escapeHtml(tripId)}">${escapeHtml(tripId)}</span>`);
+    if (trip.operatorName) {
+        const ref = trip.operatorRef && trip.operatorRef !== trip.operatorName ? ` (${escapeHtml(trip.operatorRef)})` : '';
+        parts.push(`<span class="meta-operator">Betreiber: ${escapeHtml(trip.operatorName)}${ref}</span>`);
+    }
+    if (trip.serviceAttributes?.length) {
+        parts.push(`<span class="meta-attributes">Attribute: ${trip.serviceAttributes.map((attr) => escapeHtml(attr.text)).join(', ')}</span>`);
+    }
+    return parts.length ? `<div class="chain-meta-footer">${parts.join('<span class="meta-sep"> | </span>')}</div>` : '';
+}
+
+if (typeof document !== 'undefined' && !window.__tripMetaCopyBound) {
+    window.__tripMetaCopyBound = true;
+    document.addEventListener('click', (event) => {
+        const el = event.target.closest?.('.meta-journeyref[data-copy]');
+        if (!el) return;
+        navigator.clipboard?.writeText(el.dataset.copy);
+        const original = el.textContent;
+        el.textContent = '✅ Kopiert!';
+        setTimeout(() => { el.textContent = original; }, 1000);
+    });
+}
