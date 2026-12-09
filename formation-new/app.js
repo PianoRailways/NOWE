@@ -68,8 +68,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (dateParam) document.getElementById('date').value = dateParam;
 
-    if (evuParam && evuSelect) {
-        evuSelect.value = evuParam;
+    // Dropdown mit bekannten EVU, "Andere…" schaltet das Freitextfeld frei
+    const evuDropdown = document.getElementById('evu-select');
+    const syncEvuInput = () => {
+        const other = evuDropdown.value === '__other';
+        evuSelect.hidden = !other;
+        if (!other) evuSelect.value = evuDropdown.value;
+        else evuSelect.focus();
+    };
+    if (evuDropdown && evuSelect) {
+        if (evuParam) {
+            const known = [...evuDropdown.options].some((o) => o.value === evuParam);
+            evuDropdown.value = known ? evuParam : '__other';
+            evuSelect.value = evuParam;
+            evuSelect.hidden = known;
+        }
+        evuDropdown.addEventListener('change', syncEvuInput);
     }
 
     if (sjyidParam) {
