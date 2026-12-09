@@ -1,6 +1,6 @@
 import { fetchTripInfo } from '../trip/trip-api-client.js';
 import * as sharedStopChain from '../shared/stop-chain.js';
-import { renderTripHeader } from '../shared/trip-header.js';
+import { renderTripHeader, renderTripMeta } from '../shared/trip-header.js';
 import { formatCountdown, isCountdownDefault, withCountdownParam, bindTimeToggle, startCountdownTicker } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { showVerkehrstage } from '../shared/verkehrstage.js';
@@ -102,6 +102,7 @@ async function loadTripOnly(sjyid, date) {
         document.getElementById('result').innerHTML = `
             ${renderTripHeader(trip, { links: 'formation' })}
             <div class="stop-chain" id="stopChain"></div>
+            ${renderTripMeta(trip)}
             <section class="verkehrstage" id="verkehrstage"></section>`;
         window.formationData = { formations: [], stops, rows, trip, relationships: [] };
         showVerkehrstage(document.getElementById('verkehrstage'), [sjyid, trip.swissJourneyId], {
@@ -250,6 +251,7 @@ async function fetchFormation() {
     const html = `
         ${header}
         <div class="stop-chain" id="stopChain"></div>
+        ${renderTripMeta(trip)}
         <div class="related-journeys" aria-label="Verbundene Fahrten">
             <div class="related-journey">
                 <span class="related-journey-label">Vorherige Fahrt</span>

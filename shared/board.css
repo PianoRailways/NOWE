@@ -242,3 +242,19 @@ input, select, button { font-size: 16px; }
 .access-icon { margin-left: 5px; font-size: .85em; }
 .stop-arrow { align-self: center; justify-self: end; color: var(--text-via); font-size: 1.5rem; transition: transform .15s; }
 .formation-stop.is-open .stop-arrow { transform: rotate(90deg); }
+
+/* Trip-ID, Betreiber und Attribute unter der Perlschnur (Trip und Formation) */
+.chain-meta-footer {
+    padding: 8px 16px 12px;
+    font-size: 0.72em;
+    color: var(--text-dim);
+    font-family: monospace;
+    letter-spacing: 0.02em;
+    border-top: 1px solid rgba(255,255,255,0.07);
+    margin-top: 4px;
+    word-break: break-all;
+    line-height: 1.6;
+}
+.meta-journeyref { color: rgba(255,255,255,0.45); cursor: pointer; }
+.meta-sep        { color: rgba(255,255,255,0.2); margin: 0 4px; }
+.meta-operator   { color: var(--text-via); }

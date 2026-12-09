@@ -6,7 +6,7 @@ import {
     updateVehicleMarker,
     updateClock
 } from '../shared/stop-chain.js';
-import { renderTripHeader } from '../shared/trip-header.js';
+import { renderTripHeader, renderTripMeta } from '../shared/trip-header.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { showVerkehrstage } from '../shared/verkehrstage.js';
 
@@ -29,7 +29,7 @@ function showMessage(message, type = 'info') {
 function renderTrip(trip, requestedJourneyId = '') {
     state.trip = trip;
     state.rows = trip.stops.map((stop, tripIndex) => ({ ...stop, tripIndex }));
-    $('result').innerHTML = `${renderTripHeader(trip, { links: 'trip' })}<div class="stop-chain" id="stopChain"></div><section class="verkehrstage" id="verkehrstage"></section>`;
+    $('result').innerHTML = `${renderTripHeader(trip, { links: 'trip' })}<div class="stop-chain" id="stopChain"></div>${renderTripMeta(trip)}<section class="verkehrstage" id="verkehrstage"></section>`;
     renderStopChain(state, { expandable: false, stopLabel: (row) => row.name || row.stopName || 'Unbekannter Halt' });
     updateVehicleMarker(state);
     // Erst die eingegebene ID probieren (passt zur Fahrtensuche), dann die von der API gelieferte
