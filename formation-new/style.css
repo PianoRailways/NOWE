@@ -225,6 +225,11 @@ input::focus {
     font: inherit;
 }
 
+.unit-link-note {
+    color: var(--text-dim);
+    margin-left: 6px;
+}
+
 .journey-date { color: var(--text-dim); font-weight: 400; }
 
 @media (max-width: 520px) {
