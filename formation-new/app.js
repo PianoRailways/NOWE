@@ -4,6 +4,7 @@ import { renderTripHeader, renderTripMeta } from '../shared/trip-header.js';
 import { formatCountdown, isCountdownDefault, withCountdownParam, bindTimeToggle, startCountdownTicker } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { showVerkehrstage } from '../shared/verkehrstage.js';
+import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
 
 let tripRefreshTimer = null;
 let markerRefreshTimer = null;
@@ -551,23 +552,41 @@ function renderUnitLinks(evu, date, train) {
             const label = document.createElement('span');
             label.className = 'related-journey-label';
             label.textContent = `${name} ${text} ${stopLabel(stop.uic, stop.name)}`;
+
+            const controls = document.createElement('div');
+            controls.className = 'unit-link-actions';
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'unit-link-button';
-            const idleText = direction === 'V' ? 'Vorleistung suchen' : 'Folgeleistung suchen';
-            button.textContent = idleText;
+            button.textContent = direction === 'V' ? 'Vorleistung suchen' : 'Folgeleistung suchen';
+            const manualButton = document.createElement('button');
+            manualButton.type = 'button';
+            manualButton.className = 'unit-link-button';
+            manualButton.textContent = 'in Bahnhof…';
+            const form = document.createElement('form');
+            form.className = 'unit-link-form';
+            form.hidden = true;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.placeholder = 'Bahnhof oder Kürzel, z. B. BDF';
+            input.autocomplete = 'off';
+            input.setAttribute('aria-label', direction === 'V' ? 'Vorleistung in Bahnhof suchen' : 'Folgeleistung in Bahnhof suchen');
+            const go = document.createElement('button');
+            go.type = 'submit';
+            go.className = 'unit-link-button';
+            go.textContent = 'Suchen';
+            form.append(input, go);
+
+            const at = stops[stopIndexByUic(stop.uic)];
+            const time = direction === 'N' ? at.arrivalTime : at.departureTime;
             let search = null;
-            button.addEventListener('click', async () => {
-                button.disabled = true;
+            let viaStop = '';
+            const setBusy = (busy) => { button.disabled = manualButton.disabled = go.disabled = busy; };
+
+            async function step() {
+                setBusy(true);
                 button.textContent = 'Suche…';
                 try {
-                    if (!search) {
-                        const at = stops[stopIndexByUic(stop.uic)];
-                        search = createUnitSearch({
-                            evn: unit.evn, uic: stop.uic, direction, evu, date, currentTrain: train,
-                            time: direction === 'N' ? at.arrivalTime : at.departureTime
-                        });
-                    }
                     const result = await search.next();
                     if (result.status === 'found') {
                         const link = document.createElement('a');
@@ -576,27 +595,101 @@ function renderUnitLinks(evu, date, train) {
                         link.href = withCountdownParam(`./?${new URLSearchParams({ train: result.number, evu: result.evu, date })}`);
                         const note = document.createElement('small');
                         note.className = 'unit-link-note';
-                        note.textContent = result.ring > 0
-                            ? ` ${direction === 'N' ? 'ab' : 'bis'} ${result.stopName || 'Nachbarhalt'}, dazwischen Leerfahrt`
-                            : '';
-                        button.replaceWith(link, note);
+                        if (result.ring > 0 || viaStop) {
+                            note.textContent = ` ${direction === 'N' ? 'ab' : 'bis'} ${result.stopName || viaStop || 'Nachbarhalt'}, dazwischen Leerfahrt`;
+                        }
+                        controls.replaceChildren(link, note);
+                        form.remove();
                         return;
                     }
-                    button.disabled = false;
-                    button.textContent = result.status === 'exhausted'
-                        ? 'Nicht gefunden'
-                        : `Weiter suchen (${result.ring === 0 ? 'Bahnhof' : `${result.ring}. Nachbarhalt`})`;
-                    if (result.status === 'exhausted') search = null;
+                    if (result.status === 'exhausted') {
+                        search = null;
+                        viaStop = '';
+                        button.textContent = 'Nicht gefunden';
+                    } else {
+                        button.textContent = `Weiter suchen (${result.ring === 0 ? (viaStop || 'Bahnhof') : `${result.ring}. Nachbarhalt`})`;
+                    }
                 } catch (error) {
                     console.warn('Zugteil-Suche fehlgeschlagen', error);
-                    button.disabled = false;
                     button.textContent = error.message === 'Rate Limit' ? 'Limit erreicht, später weiter' : 'Fehler, nochmals';
                 }
+                setBusy(false);
+            }
+
+            button.addEventListener('click', () => {
+                if (!search) {
+                    viaStop = '';
+                    search = createUnitSearch({ evn: unit.evn, uic: stop.uic, time, direction, evu, date, currentTrain: train });
+                }
+                step();
             });
-            row.append(label, button);
+            manualButton.addEventListener('click', () => {
+                form.hidden = !form.hidden;
+                if (!form.hidden) input.focus();
+            });
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                setBusy(true);
+                button.textContent = 'Suche Halt…';
+                try {
+                    const place = await resolveStopInput(input.value);
+                    if (!place) {
+                        button.textContent = 'Halt nicht gefunden';
+                        setBusy(false);
+                        return;
+                    }
+                    viaStop = place.name;
+                    search = createUnitSearch({ evn: unit.evn, uic: place.ref, time, direction, evu, date, currentTrain: train });
+                    await step();
+                } catch (error) {
+                    console.warn('Haltsuche fehlgeschlagen', error);
+                    button.textContent = 'Fehler, nochmals';
+                    setBusy(false);
+                }
+            });
+
+            controls.append(button, manualButton);
+            row.append(label, controls, form);
             container.append(row);
         }
     }
+}
+
+// Halt aus Eingabe bestimmen: UIC-Nummer, DiDok-Kürzel oder Name.
+async function resolveStopInput(value) {
+    const query = String(value || '').trim();
+    if (!query) return null;
+    if (/^\d{7}$/.test(query)) return { ref: query, name: stopLabel(query) };
+    await initDidokSources();
+    for (const candidate of [...resolveAbbreviations(query), query]) {
+        const places = await searchPlaces(candidate);
+        const exact = places.find((place) => place.name.toLowerCase() === candidate.toLowerCase());
+        if (exact || places[0]) return exact || places[0];
+    }
+    return null;
+}
+
+async function searchPlaces(name) {
+    const now = new Date().toISOString();
+    const escaped = name.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+    const response = await fetch('../proxy.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/xml' },
+        body: `<?xml version="1.0" encoding="UTF-8"?>
+<OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0"><OJPRequest><siri:ServiceRequest>
+<siri:RequestTimestamp>${now}</siri:RequestTimestamp><siri:RequestorRef>NOWE26</siri:RequestorRef>
+<OJPLocationInformationRequest><siri:RequestTimestamp>${now}</siri:RequestTimestamp>
+<InitialInput><Name>${escaped}</Name></InitialInput>
+<Restrictions><Type>stop</Type><NumberOfResults>5</NumberOfResults></Restrictions>
+</OJPLocationInformationRequest></siri:ServiceRequest></OJPRequest></OJP>`
+    });
+    if (!response.ok) throw new Error(`OJP ${response.status}`);
+    const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
+    const text = (node, tag) => node?.getElementsByTagNameNS('*', tag)[0]?.textContent?.trim();
+    return [...xml.getElementsByTagNameNS('*', 'StopPlace')].map((place) => ({
+        ref: parentStopRef(text(place, 'StopPlaceRef')),
+        name: text(place.getElementsByTagNameNS('*', 'StopPlaceName')[0], 'Text') || ''
+    })).filter((place) => place.ref && place.name);
 }
 
 // Parent-SLOID ohne Perron, UIC-Zahlen bleiben wie sie sind.

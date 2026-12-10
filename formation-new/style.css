@@ -225,6 +225,35 @@ input::focus {
     font: inherit;
 }
 
+.unit-links .related-journey { flex-wrap: wrap; }
+
+.unit-link-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+}
+
+.unit-link-form {
+    display: flex;
+    flex-basis: 100%;
+    gap: 6px;
+}
+
+.unit-link-form[hidden] { display: none; }
+
+.unit-link-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(0,0,0,0.25);
+    color: var(--text-main);
+    font: inherit;
+    font-size: 16px; /* verhindert Zoom im iOS-Webclip */
+}
+
 .unit-link-note {
     color: var(--text-dim);
     margin-left: 6px;
