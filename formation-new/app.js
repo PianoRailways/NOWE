@@ -439,19 +439,20 @@ function createMasterRows(trip, stops) {
     return rows;
 }
 
+// Mapping der TOCodes auf die entsprechenden EVU-Kürzel
+const TO_CODE_EVU = {
+    '33': 'BLSP',
+    '11': 'SBBP',
+    '82': 'SOB',
+    '86': 'zb',
+    '53': 'TPF',
+    '72': 'RhB',
+    '65': 'THURBO',
+    '43': 'CJ',
+    '73': 'TRN',
+};
+
 function updateRelatedJourneys(relationships) {
-    // Mapping der TOCodes auf die entsprechenden EVU-Kürzel
-    const toCodeMap = {
-        '33': 'BLSP',
-        '11': 'SBBP',
-        '82': 'SOB',
-        '86': 'zb',
-        '53': 'TPF',
-        '72': 'RhB',
-        '65': 'THURBO',
-        '43': 'CJ',
-        '73': 'TRN',
-    };
 
     const currentJourneyId = window.formationData?.journeyMeta?.SJYID || window.formationData?.journeyMeta?.sjyid;
     const currentOperationDate = window.formationData?.journeyMeta?.operationDate
@@ -499,7 +500,7 @@ function updateRelatedJourneys(relationships) {
             link.className = 'related-journey-value';
             link.innerHTML = `${trainNumber}${operationDateLabel(operationDate)}`;
             let url = `./?train=${encodeURIComponent(trainNumber)}`;
-            if (toCodeMap[toCode]) url += `&evu=${encodeURIComponent(toCodeMap[toCode])}`;
+            if (TO_CODE_EVU[toCode]) url += `&evu=${encodeURIComponent(TO_CODE_EVU[toCode])}`;
             if (operationDate) url += `&date=${encodeURIComponent(operationDate)}`;
             link.href = withCountdownParam(url);
             return link;
@@ -512,7 +513,16 @@ function updateRelatedJourneys(relationships) {
 
 // Zugteile, die unterwegs dazukommen oder enden. Dafür liefert die API keine
 // relationships, darum Suche über die EVN in den Zügen am selben Bahnhof.
-const MAX_LINK_CANDIDATES = 8;
+// Geht ein Zugteil auf eine Leerfahrt, steht sie in keiner API. Dann wird ringweise
+// auf die Nachbarhalte ausgewichen. Dort zählen nur Züge, die genau dort beginnen
+// (Folgeleistung) bzw. enden (Vorleistung), weil eine Leerfahrt am Zielort
+// ankommt und nicht mitten in einem Kundenzug dazustösst.
+const SEARCH_WINDOW_MIN = 240;
+const SEARCH_BATCH = 10;
+const SEARCH_MAX_RING = 3;
+const SEARCH_MAX_NEIGHBOURS = 6;
+const SEARCH_PAGE_SIZE = 100;
+const SEARCH_MAX_PAGES = 3;
 
 function renderUnitLinks(evu, date, train) {
     const container = document.getElementById('unitLinks');
@@ -544,28 +554,43 @@ function renderUnitLinks(evu, date, train) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'unit-link-button';
-            button.textContent = direction === 'V' ? 'Vorleistung suchen' : 'Folgeleistung suchen';
+            const idleText = direction === 'V' ? 'Vorleistung suchen' : 'Folgeleistung suchen';
+            button.textContent = idleText;
+            let search = null;
             button.addEventListener('click', async () => {
                 button.disabled = true;
                 button.textContent = 'Suche…';
                 try {
-                    const at = stops[stopIndexByUic(stop.uic)];
-                    const found = await findUnitJourney(unit.evn, stop.uic,
-                        direction === 'N' ? at.arrivalTime : at.departureTime, direction, evu, date, train);
-                    if (!found) {
-                        button.textContent = 'Nicht gefunden';
-                        button.disabled = false;
+                    if (!search) {
+                        const at = stops[stopIndexByUic(stop.uic)];
+                        search = createUnitSearch({
+                            evn: unit.evn, uic: stop.uic, direction, evu, date, currentTrain: train,
+                            time: direction === 'N' ? at.arrivalTime : at.departureTime
+                        });
+                    }
+                    const result = await search.next();
+                    if (result.status === 'found') {
+                        const link = document.createElement('a');
+                        link.className = 'related-journey-value';
+                        link.textContent = result.number;
+                        link.href = withCountdownParam(`./?${new URLSearchParams({ train: result.number, evu: result.evu, date })}`);
+                        const note = document.createElement('small');
+                        note.className = 'unit-link-note';
+                        note.textContent = result.ring > 0
+                            ? ` ${direction === 'N' ? 'ab' : 'bis'} ${result.stopName || 'Nachbarhalt'}, dazwischen Leerfahrt`
+                            : '';
+                        button.replaceWith(link, note);
                         return;
                     }
-                    const link = document.createElement('a');
-                    link.className = 'related-journey-value';
-                    link.textContent = found;
-                    link.href = withCountdownParam(`./?${new URLSearchParams({ train: found, evu, date })}`);
-                    button.replaceWith(link);
+                    button.disabled = false;
+                    button.textContent = result.status === 'exhausted'
+                        ? 'Nicht gefunden'
+                        : `Weiter suchen (${result.ring === 0 ? 'Bahnhof' : `${result.ring}. Nachbarhalt`})`;
+                    if (result.status === 'exhausted') search = null;
                 } catch (error) {
                     console.warn('Zugteil-Suche fehlgeschlagen', error);
-                    button.textContent = 'Fehler, nochmals';
                     button.disabled = false;
+                    button.textContent = error.message === 'Rate Limit' ? 'Limit erreicht, später weiter' : 'Fehler, nochmals';
                 }
             });
             row.append(label, button);
@@ -574,10 +599,18 @@ function renderUnitLinks(evu, date, train) {
     }
 }
 
-async function findUnitJourney(evn, uic, time, direction, evu, date, currentTrain) {
-    const reference = Date.parse(time);
-    const type = direction === 'N' ? 'departure' : 'arrival';
-    const start = new Date(direction === 'N' ? reference : reference - 90 * 60000).toISOString();
+// Parent-SLOID ohne Perron, UIC-Zahlen bleiben wie sie sind.
+function parentStopRef(ref) {
+    return String(ref || '').match(/^(ch:1:sloid:\d+)(?::|$)/)?.[1] || String(ref || '');
+}
+
+// Einheitlicher Schlüssel, damit UIC und SLOID desselben Halts als gleich gelten.
+function stopKey(ref) {
+    const sloid = String(ref).match(/^ch:1:sloid:(\d{1,5})$/);
+    return sloid ? `85${sloid[1].padStart(5, '0')}` : String(ref);
+}
+
+async function fetchStopEvents(stopRef, type, start) {
     const now = new Date().toISOString();
     const response = await fetch('../proxy.php', {
         method: 'POST',
@@ -586,42 +619,118 @@ async function findUnitJourney(evn, uic, time, direction, evu, date, currentTrai
 <OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0"><OJPRequest><siri:ServiceRequest>
 <siri:RequestTimestamp>${now}</siri:RequestTimestamp><siri:RequestorRef>NOWE26</siri:RequestorRef>
 <OJPStopEventRequest><siri:RequestTimestamp>${now}</siri:RequestTimestamp>
-<Location><PlaceRef><StopPlaceRef>${uic}</StopPlaceRef></PlaceRef><DepArrTime>${start}</DepArrTime></Location>
-<Params><NumberOfResults>60</NumberOfResults><StopEventType>${type}</StopEventType></Params>
+<Location><PlaceRef><StopPlaceRef>${stopRef}</StopPlaceRef></PlaceRef><DepArrTime>${new Date(start).toISOString()}</DepArrTime></Location>
+<Params><NumberOfResults>${SEARCH_PAGE_SIZE}</NumberOfResults><StopEventType>${type}</StopEventType>
+<IncludePreviousCalls>true</IncludePreviousCalls><IncludeOnwardCalls>true</IncludeOnwardCalls></Params>
 </OJPStopEventRequest></siri:ServiceRequest></OJPRequest></OJP>`
     });
     if (!response.ok) throw new Error(`OJP ${response.status}`);
     const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
-    const byName = (node, name) => node.getElementsByTagNameNS('*', name)[0];
+    const text = (node, name) => node?.getElementsByTagNameNS('*', name)[0]?.textContent?.trim();
+    const tag = type === 'departure' ? 'ServiceDeparture' : 'ServiceArrival';
+    const callRefs = (result, name) => [...result.getElementsByTagNameNS('*', name)]
+        .map((call) => parentStopRef(text(call, 'StopPointRef'))).filter(Boolean);
 
-    const candidates = [...xml.getElementsByTagNameNS('*', 'StopEventResult')]
-        .map((result) => {
-            const call = byName(result, 'ThisCall');
-            const times = call && byName(call, type === 'departure' ? 'ServiceDeparture' : 'ServiceArrival');
-            const mode = byName(result, 'PtMode')?.textContent;
-            return {
-                number: byName(result, 'TrainNumber')?.textContent,
-                time: Date.parse(times && byName(times, 'TimetabledTime')?.textContent),
-                rail: mode === 'rail'
-            };
-        })
-        .filter((c) => c.rail && c.number && c.number !== String(currentTrain)
-            && (direction === 'N' ? c.time >= reference : c.time <= reference))
-        // Zeitlich nächste zuerst
-        .sort((a, b) => Math.abs(a.time - reference) - Math.abs(b.time - reference))
-        .slice(0, MAX_LINK_CANDIDATES);
+    return [...xml.getElementsByTagNameNS('*', 'StopEventResult')].map((result) => {
+        const thisCall = result.getElementsByTagNameNS('*', 'ThisCall')[0];
+        const time = thisCall?.getElementsByTagNameNS('*', tag)[0];
+        return {
+            number: text(result, 'TrainNumber'),
+            time: Date.parse(text(time, 'TimetabledTime')),
+            rail: text(result, 'PtMode') === 'rail',
+            operator: text(result, 'OperatorRef'),
+            stopName: text(thisCall?.getElementsByTagNameNS('*', 'StopPointName')[0], 'Text'),
+            previous: callRefs(result, 'PreviousCall'),
+            onward: callRefs(result, 'OnwardCall')
+        };
+    });
+}
 
-    for (const { number } of candidates) {
-        const reply = await fetch(`./proxy.php?${new URLSearchParams({ trainNumber: number, operationDate: date, evu })}`);
-        if (reply.status === 429) throw new Error('Rate Limit');
-        const text = await reply.text();
-        let data;
-        try { data = JSON.parse(text.slice(text.indexOf('{'))); } catch { continue; }
-        const contains = (data.formations || []).some((formation) =>
-            (formation.formationVehicles || []).some((vehicle) => vehicle.vehicleIdentifier?.evn === evn));
-        if (contains) return number;
+// Sucht schrittweise den Zug, in dem die EVN als nächstes (N) bzw. zuvor (V) vorkommt.
+// next() fragt höchstens SEARCH_BATCH Formationen ab und kann beliebig oft
+// aufgerufen werden, damit das API-Kontingent in der Hand des Benutzers bleibt.
+function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }) {
+    const reference = Date.parse(time);
+    const forward = direction === 'N';
+    const type = forward ? 'departure' : 'arrival';
+    const from = forward ? reference : reference - SEARCH_WINDOW_MIN * 60000;
+    const to = forward ? reference + SEARCH_WINDOW_MIN * 60000 : reference;
+    const scanned = new Set([stopKey(uic)]);
+    const checked = new Set([String(currentTrain)]);
+    let frontier = [String(uic)];
+    let queue = [];
+    let ring = -1;
+
+    async function scanStop(stopRef) {
+        const all = [];
+        let start = from;
+        for (let page = 0; page < SEARCH_MAX_PAGES; page++) {
+            const events = await fetchStopEvents(stopRef, type, start);
+            all.push(...events);
+            const last = Math.max(...events.map((event) => event.time).filter(Number.isFinite), 0);
+            if (events.length < SEARCH_PAGE_SIZE || last >= to) break;
+            start = last;
+        }
+        return all;
     }
-    return null;
+
+    // Lädt den nächsten Ring: Kandidaten aus dem Halt (ring 0) bzw. den Nachbarhalten.
+    async function refill() {
+        if (ring >= SEARCH_MAX_RING || !frontier.length) return false;
+        ring++;
+        const neighbours = new Map();
+        const candidates = new Map();
+        for (const stopRef of frontier) {
+            for (const event of await scanStop(stopRef)) {
+                const neighbour = forward ? event.onward[0] : event.previous.at(-1);
+                if (neighbour && !scanned.has(stopKey(neighbour))) {
+                    neighbours.set(neighbour, (neighbours.get(neighbour) || 0) + 1);
+                }
+                const startsHere = forward ? !event.previous.length : !event.onward.length;
+                if (!event.rail || !event.number || checked.has(event.number)
+                    || !(event.time >= from && event.time <= to)
+                    || (forward ? event.time < reference : event.time > reference)
+                    || (ring > 0 && !startsHere)) continue;
+                candidates.set(event.number, { ...event, ring });
+            }
+        }
+        queue = [...candidates.values()].sort((a, b) => forward ? a.time - b.time : b.time - a.time);
+        frontier = [...neighbours.entries()].sort((a, b) => b[1] - a[1])
+            .slice(0, SEARCH_MAX_NEIGHBOURS).map(([ref]) => ref);
+        frontier.forEach((ref) => scanned.add(stopKey(ref)));
+        return true;
+    }
+
+    async function containsUnit(candidate) {
+        const code = String(candidate.operator || '').replace(/\D/g, '');
+        const candidateEvu = TO_CODE_EVU[code] || evu;
+        const reply = await fetch(`./proxy.php?${new URLSearchParams({ trainNumber: candidate.number, operationDate: date, evu: candidateEvu })}`);
+        if (reply.status === 429) throw new Error('Rate Limit');
+        const body = await reply.text();
+        let data;
+        try { data = JSON.parse(body.slice(body.indexOf('{'))); } catch { return null; }
+        const found = (data.formations || []).some((formation) =>
+            (formation.formationVehicles || []).some((vehicle) => vehicle.vehicleIdentifier?.evn === evn));
+        return found ? candidateEvu : null;
+    }
+
+    return {
+        async next() {
+            let used = 0;
+            while (used < SEARCH_BATCH) {
+                if (!queue.length && !(await refill())) return { status: 'exhausted', ring };
+                const candidate = queue.shift();
+                if (!candidate) continue;
+                checked.add(candidate.number);
+                used++;
+                const foundEvu = await containsUnit(candidate);
+                if (foundEvu) {
+                    return { status: 'found', number: candidate.number, evu: foundEvu, ring: candidate.ring, stopName: candidate.stopName };
+                }
+            }
+            return { status: 'more', ring };
+        }
+    };
 }
 
 const FLIP_DIRECTION = true;
