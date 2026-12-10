@@ -750,6 +750,13 @@ function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }
     const to = forward ? reference + SEARCH_WINDOW_MIN * 60000 : reference;
     const scanned = new Set([stopKey(uic)]);
     const checked = new Set([String(currentTrain)]);
+    // Ein Zugteil bleibt im selben EVU. Züge anderer EVU werden gar nicht erst abgefragt.
+    const expectedCode = Object.entries(TO_CODE_EVU)
+        .find(([, name]) => name.toLowerCase() === String(evu).toLowerCase())?.[0];
+    const sameOperator = (event) => {
+        const code = String(event.operator || '').replace(/\D/g, '');
+        return !expectedCode || !code || code === expectedCode;
+    };
     let frontier = [String(uic)];
     let queue = [];
     let ring = -1;
@@ -780,7 +787,7 @@ function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }
                     neighbours.set(neighbour, (neighbours.get(neighbour) || 0) + 1);
                 }
                 const startsHere = forward ? !event.previous.length : !event.onward.length;
-                if (!event.rail || !event.number || checked.has(event.number)
+                if (!event.rail || !event.number || checked.has(event.number) || !sameOperator(event)
                     || !(event.time >= from && event.time <= to)
                     || (forward ? event.time < reference : event.time > reference)
                     || (ring > 0 && !startsHere)) continue;
@@ -795,16 +802,13 @@ function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }
     }
 
     async function containsUnit(candidate) {
-        const code = String(candidate.operator || '').replace(/\D/g, '');
-        const candidateEvu = TO_CODE_EVU[code] || evu;
-        const reply = await fetch(`./proxy.php?${new URLSearchParams({ trainNumber: candidate.number, operationDate: date, evu: candidateEvu })}`);
+        const reply = await fetch(`./proxy.php?${new URLSearchParams({ trainNumber: candidate.number, operationDate: date, evu })}`);
         if (reply.status === 429) throw new Error('Rate Limit');
         const body = await reply.text();
         let data;
-        try { data = JSON.parse(body.slice(body.indexOf('{'))); } catch { return null; }
-        const found = (data.formations || []).some((formation) =>
+        try { data = JSON.parse(body.slice(body.indexOf('{'))); } catch { return false; }
+        return (data.formations || []).some((formation) =>
             (formation.formationVehicles || []).some((vehicle) => vehicle.vehicleIdentifier?.evn === evn));
-        return found ? candidateEvu : null;
     }
 
     return {
@@ -816,9 +820,8 @@ function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }
                 if (!candidate) continue;
                 checked.add(candidate.number);
                 used++;
-                const foundEvu = await containsUnit(candidate);
-                if (foundEvu) {
-                    return { status: 'found', number: candidate.number, evu: foundEvu, ring: candidate.ring, stopName: candidate.stopName };
+                if (await containsUnit(candidate)) {
+                    return { status: 'found', number: candidate.number, evu, ring: candidate.ring, stopName: candidate.stopName };
                 }
             }
             return { status: 'more', ring };
