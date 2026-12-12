@@ -356,5 +356,7 @@ window.combinedStations = {
     'ch:1:sloid:95332': ['ch:1:sloid:95332', 'ch:1:sloid:2205', 'ch:1:sloid:2988'],
     'ch:1:sloid:5004': ['ch:1:sloid:5004', 'ch:1:sloid:5063', 'ch:1:sloid:77398'],
     'ch:1:sloid:5063': ['ch:1:sloid:5004', 'ch:1:sloid:5063', 'ch:1:sloid:77398'],
-    'ch:1:sloid:77398': ['ch:1:sloid:5004', 'ch:1:sloid:5063', 'ch:1:sloid:77398']
+    'ch:1:sloid:77398': ['ch:1:sloid:5004', 'ch:1:sloid:5063', 'ch:1:sloid:77398'],
+    'ch:1:sloid:2009': ['ch:1:sloid:2009', 'ch:1:sloid:73008'],
+    'ch:1:sloid:73008': ['ch:1:sloid:2009', 'ch:1:sloid:73008']
 };

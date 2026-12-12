@@ -364,4 +364,6 @@ window.combinedStations = {
 	'Arth-Goldau': ['Arth-Goldau', 'Arth-Goldau RB', 'Arth-Goldau, Bahnhof'],
 	'Arth-Goldau RB': ['Arth-Goldau', 'Arth-Goldau RB', 'Arth-Goldau, Bahnhof'],
 	'Arth-Goldau, Bahnhof': ['Arth-Goldau', 'Arth-Goldau RB', 'Arth-Goldau, Bahnhof'],
+	'Sempach-Neuenkirch': ['Sempach-Neuenkirch', 'Sempach Station'],
+	'Sempach Station': ['Sempach-Neuenkirch', 'Sempach Station'],
 	};
