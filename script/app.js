@@ -401,6 +401,19 @@ function restripeRows() {
     });
 }
 
+// Bus und Tram haben Kanten (Kt.), alle anderen Verkehrsmittel Gleise (Gl.)
+function usesEdge(dep) {
+    const group = getCategory(dep);
+    return group === 'tram' || group === 'bus' || (dep.cat || '').toUpperCase() === 'BUS';
+}
+
+function platformHeader(deps) {
+    const hasEdge = deps.some(usesEdge);
+    const hasTrack = deps.some(d => !usesEdge(d));
+    if (hasEdge && hasTrack) return 'Gl.<br>Kante';
+    return hasEdge ? 'Kante' : 'Gleis';
+}
+
 function renderBoard(departures) {
 	//console.log("Sichtbare Stationen:", departures.map(d => d.stopName));
     // 1. Filtern der Abfahrten (Unterstützt Multi-Select Sets)
@@ -429,7 +442,7 @@ function renderBoard(departures) {
                     <th class="th-time">Zeit</th>
                     <th class="th-line">Linie</th>
                     <th class="th-dest">Ziel</th>
-                    <th class="th-platform">Gl.<br>Kante</th>
+                    <th class="th-platform">${platformHeader(visible)}</th>
                 </tr>
             </thead>
             <tbody>
@@ -798,7 +811,7 @@ function buildChain(dep) {
 
                 <div class="chain-info">
                     <div class="chain-name" style="${stopNameStyle}${unplannedStopStyle}">${stop.name}${cancelledBadge}${serviceStopBadge}${requestStopBadge}${boardingBadge}${stop.unplannedStop ? '<span style="color:#e60000; font-size:0.72em; margin-left:6px;"></span>' : ''}</div>
-                    ${platHtml ? `<div class="chain-platform">Gl. ${platHtml}</div>` : ''}
+                    ${platHtml ? `<div class="chain-platform">${usesEdge(dep) ? 'Kt.' : 'Gl.'} ${platHtml}</div>` : ''}
                 </div>
             </div>
         `;
