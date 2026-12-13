@@ -106,7 +106,9 @@
 
 .line-badge[data-type="VBZ"] { background: white; color: black; }
 .line-badge[data-type^="VBZ"][data-line="E"] { background: rgb(144,190,227); color: black; }
-.line-badge[data-type="VBZ-18"] { background: #E94F35; color: white; }
+.line-badge[data-type="VBZ-18"],
+.line-badge[operator="Forchbahn"]
+{ background: #E94F35; color: white; }
 
 
 .line-badge[data-type="PAG"],
