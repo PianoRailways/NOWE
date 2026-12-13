@@ -131,6 +131,8 @@ window.combinedStations = {
 	'Zürich, Triemlispital': ['Zürich Triemli', 'Zürich, Triemlispital'],
 	'Zürich Enge': ['Zürich Enge, Bahnhof/Bederstr.', 'Zürich Enge, Bahnhof', 'Zürich Enge'],
 	'Zürich Enge, Bahnhof/Bederstr.': ['Zürich Enge, Bahnhof/Bederstr.', 'Zürich Enge, Bahnhof', 'Zürich Enge'],
+	'Zürich, Balgrist': ['Zürich, Balgrist', 'Zürich, Balgrist Ost'],
+	'Zürich, Balgrist Ost': ['Zürich, Balgrist', 'Zürich, Balgrist Ost'],
 	'Langenthal Industrie Nord': ['Langenthal Industrie Nord', 'Langenthal, Industrie Nord'],
 	'Langenthal, Industrie Nord': ['Langenthal Industrie Nord', 'Langenthal, Industrie Nord'],
 	'Langenthal Gaswerk': ['Langenthal Gaswerk', 'Langenthal, Gaswerkstrasse'],
