@@ -13,6 +13,21 @@ let tripListenersBound = false;
 let stopNames = {};
 window.wagonRegistry = new Map();
 
+// Die Formation-API liefert i.d.R. nur Daten für heute, manchmal für gestern oder morgen.
+const FORMATION_DATE_RANGE_DAYS = 1;
+
+function toLocalDateString(date) {
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function getFormationDateRange() {
+    const today = new Date();
+    const min = new Date(today.getFullYear(), today.getMonth(), today.getDate() - FORMATION_DATE_RANGE_DAYS);
+    const max = new Date(today.getFullYear(), today.getMonth(), today.getDate() + FORMATION_DATE_RANGE_DAYS);
+    return { min: toLocalDateString(min), max: toLocalDateString(max) };
+}
+
 function updateClock() {
     const el = document.getElementById('live-clock');
     if (!el) return;
@@ -35,7 +50,11 @@ window.showDetails = showDetails;
 
 document.addEventListener("DOMContentLoaded", () => {
     blockZoom();
-    document.getElementById('date').valueAsDate = new Date();
+    const dateInput = document.getElementById('date');
+    const dateRange = getFormationDateRange();
+    dateInput.value = toLocalDateString(new Date());
+    dateInput.min = dateRange.min;
+    dateInput.max = dateRange.max;
     initHeaderHeight();
     updateClock();
     setInterval(updateClock, 1000);
@@ -144,6 +163,14 @@ async function fetchFormation() {
     if (!train || !date) {
         resultDiv.innerHTML = `<div class="error-message">⚠ Bitte Zugnummer und Datum eingeben.</div>`;
         return;
+    }
+
+    const dateRange = getFormationDateRange();
+    if (date < dateRange.min || date > dateRange.max) {
+        if (!window.confirm('Wirklich abfragen? Die API wird höchstwahrscheinlich keine Antwort haben.')) {
+            resultDiv.innerHTML = `<div class="info-message">Abfrage abgebrochen.</div>`;
+            return;
+        }
     }
 
     resultDiv.innerHTML = `<div class="info-message">⏳ Lade Formation...</div>`;
