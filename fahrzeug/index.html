@@ -65,8 +65,8 @@
             <option value="departure" selected>Abfahrten</option>
             <option value="arrival">Ankünfte</option>
         </select>
-        <label class="check"><input id="only-bls" type="checkbox" checked> Nur BLS</label>
-        <label class="check"><input id="only-sbahn" type="checkbox" checked> Nur S-Bahn</label>
+        <div class="chip-row" id="evu-chips" aria-label="EVU"><span class="chip-label">EVU</span></div>
+        <div class="chip-row" id="cat-chips" aria-label="Kategorie"><span class="chip-label">Kategorie</span></div>
         <button class="fetch-button" id="fetch-button">SUCHEN</button>
         <button class="fetch-button stop-button" id="stop-button" hidden>STOPP</button>
     </div>

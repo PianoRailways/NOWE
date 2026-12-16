@@ -20,6 +20,22 @@ const TO_CODE_EVU = {
     '73': 'TRN',
 };
 
+// Auswahl für die Filter. Ohne Auswahl in einer Gruppe gilt "alle".
+const EVU_OPTIONS = [
+    { code: '33', label: 'BLS' },
+    { code: '11', label: 'SBB' },
+    { code: '82', label: 'SOB' },
+    { code: '53', label: 'TPF' },
+    { code: '65', label: 'THURBO' },
+    { code: '72', label: 'RhB' },
+    { code: '73', label: 'TRN' },
+    { code: '86', label: 'zb' },
+    { code: '43', label: 'CJ' }
+];
+const CAT_OPTIONS = ['S', 'R', 'RE', 'IR', 'IC', 'EC', 'ICE'];
+const DEFAULT_EVU = ['33'];
+const DEFAULT_CAT = ['S'];
+
 function toLocalDateString(date) {
     const pad = (value) => String(value).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -158,19 +174,20 @@ async function scanStop(stopRef, type, from, to) {
     return all;
 }
 
-// BLS: OperatorRef "ojp:33" bzw. Texte mit "bls"
-function isBls(operator) {
-    const code = String(operator || '').toLowerCase().replace(/^ojp:/, '').trim();
-    return code === '33' || code.includes('bls');
+// OperatorRef "ojp:33" liefert den TOC-Code 33, Texte mit "bls" zählen als BLS.
+function operatorCode(operator) {
+    const ref = String(operator || '').toLowerCase().replace(/^ojp:/, '').trim();
+    if (/^\d+$/.test(ref)) return ref;
+    return ref.includes('bls') ? '33' : ref;
 }
 
-function isSBahn(event) {
-    return event.cat === 'S' || /^S\d+/.test(event.line);
+// Kategorie aus ShortName, sonst aus dem Linientext (S44 → S, IR15 → IR)
+function eventCategory(event) {
+    return (event.cat || event.line.match(/^[A-Za-z]+(?=\d|$)/)?.[0] || '').toUpperCase();
 }
 
 function evuFor(operator) {
-    const code = String(operator || '').replace(/\D/g, '');
-    return TO_CODE_EVU[code] || '';
+    return TO_CODE_EVU[operatorCode(operator)] || '';
 }
 
 // ─── Formation: Cache und Rate-Limit ─────────────────────────────────────────
@@ -268,6 +285,32 @@ async function loadEvns(candidate, evu, date, run) {
 // ─── Suche ───────────────────────────────────────────────────────────────────
 let currentRun = null;
 
+function chipValues(containerId) {
+    return [...document.querySelectorAll(`#${containerId} .chip[aria-pressed="true"]`)].map((chip) => chip.dataset.value);
+}
+
+function buildChips(containerId, options, selected) {
+    const container = document.getElementById(containerId);
+    for (const option of options) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.dataset.value = option.value;
+        chip.textContent = option.label;
+        chip.setAttribute('aria-pressed', selected.includes(option.value) ? 'true' : 'false');
+        chip.addEventListener('click', () => {
+            chip.setAttribute('aria-pressed', chip.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+        });
+        container.append(chip);
+    }
+}
+
+// URL-Wert: "all" = keine Auswahl, fehlend = Standard
+function listParam(value, fallback) {
+    if (value === null) return fallback;
+    return value === 'all' ? [] : value.split(',').filter(Boolean);
+}
+
 function setRunning(running) {
     document.getElementById('fetch-button').disabled = running;
     document.getElementById('stop-button').hidden = !running;
@@ -318,8 +361,8 @@ async function startSearch() {
     const time = document.getElementById('time').value || toLocalTimeString(new Date());
     const hours = Number(document.getElementById('hours').value) || 3;
     const type = document.getElementById('direction').value;
-    const onlyBls = document.getElementById('only-bls').checked;
-    const onlySbahn = document.getElementById('only-sbahn').checked;
+    const evuSelection = chipValues('evu-chips');
+    const catSelection = chipValues('cat-chips');
 
     if (!target) return showMessage('error', '⚠ Bitte die EVN mit 12 Ziffern (z. B. 94857525030-3) oder 6 Ziffern (z. B. 525030) eingeben.');
     if (!stopInput || !date) return showMessage('error', '⚠ Bitte Bahnhof, Datum und Zeit eingeben.');
@@ -339,8 +382,8 @@ async function startSearch() {
     setParam('time', document.getElementById('time').value);
     setParam('hours', String(hours));
     setParam('dir', type);
-    setParam('bls', onlyBls ? '1' : '0');
-    setParam('sbahn', onlySbahn ? '1' : '0');
+    setParam('evu', evuSelection.length ? evuSelection.join(',') : 'all');
+    setParam('cat', catSelection.length ? catSelection.join(',') : 'all');
     window.history.replaceState({}, '', url);
 
     const run = { cancelled: false, wake: null, onStatus: null };
@@ -363,8 +406,8 @@ async function startSearch() {
         const rejected = [];
         for (const event of events) {
             if (!event.rail || !event.number || !(event.time >= from && event.time <= to)) continue;
-            if (onlyBls && !isBls(event.operator)) continue;
-            if (onlySbahn && !isSBahn(event)) {
+            if (evuSelection.length && !evuSelection.includes(operatorCode(event.operator))) continue;
+            if (catSelection.length && !catSelection.includes(eventCategory(event))) {
                 rejected.push({ number: event.number, cat: event.cat, line: event.line, operator: event.operator });
                 continue;
             }
@@ -372,12 +415,12 @@ async function startSearch() {
         }
         const candidates = [...byNumber.values()].sort((a, b) => a.time - b.time);
         if (!candidates.length) {
-            console.warn('Fahrzeugsuche: keine passenden Züge, verworfene S-Bahn-Kandidaten', rejected.slice(0, 20));
+            console.warn('Fahrzeugsuche: keine passenden Züge, verworfene Kandidaten (Kategorie passt nicht)', rejected.slice(0, 20));
             return showMessage('info', `Keine passenden Züge in ${place.name} im Fenster ${formatClock(from)} bis ${formatClock(to)}.`);
         }
 
         state.total = candidates.length;
-        const uncached = candidates.filter((c) => !cacheGet(cacheKey(c.number, date, onlyBls ? 'BLSP' : evuFor(c.operator)))).length;
+        const uncached = candidates.filter((c) => !cacheGet(cacheKey(c.number, date, evuFor(c.operator)))).length;
         const minutes = Math.ceil(uncached / RATE_LIMIT_PER_MIN);
         state.status = `${candidates.length} Züge in ${place.name}, davon ${uncached} ohne Zwischenspeicher, Dauer etwa ${minutes} Min.`;
         renderResult(state);
@@ -386,7 +429,7 @@ async function startSearch() {
         let aborted = false;
         for (const candidate of candidates) {
             if (run.cancelled) break;
-            const evu = onlyBls ? 'BLSP' : evuFor(candidate.operator);
+            const evu = evuFor(candidate.operator);
             let evns = null;
             while (!run.cancelled) {
                 try {
@@ -448,8 +491,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (params.get('time')) document.getElementById('time').value = params.get('time');
     if (params.get('hours')) document.getElementById('hours').value = params.get('hours');
     if (params.get('dir')) document.getElementById('direction').value = params.get('dir');
-    if (params.get('bls')) document.getElementById('only-bls').checked = params.get('bls') !== '0';
-    if (params.get('sbahn')) document.getElementById('only-sbahn').checked = params.get('sbahn') !== '0';
+
+    buildChips('evu-chips', EVU_OPTIONS.map((o) => ({ value: o.code, label: o.label })), listParam(params.get('evu'), DEFAULT_EVU));
+    buildChips('cat-chips', CAT_OPTIONS.map((c) => ({ value: c, label: c })), listParam(params.get('cat'), DEFAULT_CAT));
 
     document.getElementById('fetch-button').addEventListener('click', startSearch);
     document.getElementById('stop-button').addEventListener('click', () => {

@@ -566,15 +566,24 @@ input::focus {
 #stop { flex: 1 1 160px; min-width: 120px; }
 #time { flex: 0 1 110px; }
 #hours, #direction { flex: 0 1 100px; }
-#input-section .check {
+.chip-row {
+    flex: 1 1 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    color: var(--text-main);
-    font-size: 14px;
-    padding: 0 4px;
 }
-#input-section .check input { width: 18px; height: 18px; padding: 0; }
+.chip-label { color: var(--text-dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; min-width: 70px; }
+.chip {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.25);
+    color: var(--text-main);
+    padding: 6px 12px;
+    border-radius: 2px;
+    font-size: 14px;
+    cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--sbb-red); border-color: var(--sbb-red); font-weight: 700; }
 .stop-button { background: transparent; color: var(--text-main); border-color: var(--border); }
 .stop-button[hidden] { display: none; }
 
