@@ -12,11 +12,10 @@ const TO_CODE_EVU = {
     '33': 'BLSP',
     '11': 'SBBP',
     '82': 'SOB',
-    '86': 'zb',
+    '86': 'ZB',
     '53': 'TPF',
     '72': 'RhB',
     '65': 'THURBO',
-    '43': 'CJ',
     '73': 'TRN',
 };
 
@@ -29,8 +28,7 @@ const EVU_OPTIONS = [
     { code: '65', label: 'THURBO' },
     { code: '72', label: 'RhB' },
     { code: '73', label: 'TRN' },
-    { code: '86', label: 'zb' },
-    { code: '43', label: 'CJ' }
+    { code: '86', label: 'ZB' }
 ];
 const CAT_OPTIONS = ['S', 'R', 'RE', 'IR', 'IC', 'EC', 'ICE'];
 const DEFAULT_EVU = ['33'];
@@ -174,11 +172,20 @@ async function scanStop(stopRef, type, from, to) {
     return all;
 }
 
-// OperatorRef "ojp:33" liefert den TOC-Code 33, Texte mit "bls" zählen als BLS.
+// OperatorRef kommt als "ojp:33" oder als Kürzel ("blsp", "sbbp"). Beides ergibt den TOC-Code.
+const OPERATOR_TEXT_CODES = { blsp: '33', sbbp: '11', sob: '82', zb: '86', tpf: '53', rhb: '72', thurbo: '65', trn: '73' };
+
 function operatorCode(operator) {
     const ref = String(operator || '').toLowerCase().replace(/^ojp:/, '').trim();
     if (/^\d+$/.test(ref)) return ref;
+    if (OPERATOR_TEXT_CODES[ref]) return OPERATOR_TEXT_CODES[ref];
     return ref.includes('bls') ? '33' : ref;
+}
+
+// Nur EVU, die Formationsdaten liefern, wie bei den Abfahrts- und Ankunftstafeln,
+// wo die Zugnummer sonst nicht anklickbar ist. Alle anderen Züge werden nie abgefragt.
+function hasFormationSupport(operator) {
+    return Boolean(TO_CODE_EVU[operatorCode(operator)]);
 }
 
 // Kategorie aus ShortName, sonst aus dem Linientext (S44 → S, IR15 → IR)
@@ -406,6 +413,7 @@ async function startSearch() {
         const rejected = [];
         for (const event of events) {
             if (!event.rail || !event.number || !(event.time >= from && event.time <= to)) continue;
+            if (!hasFormationSupport(event.operator)) continue;
             if (evuSelection.length && !evuSelection.includes(operatorCode(event.operator))) continue;
             if (catSelection.length && !catSelection.includes(eventCategory(event))) {
                 rejected.push({ number: event.number, cat: event.cat, line: event.line, operator: event.operator });
