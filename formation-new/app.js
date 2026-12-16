@@ -35,6 +35,25 @@ function updateClock() {
     el.textContent = now.toLocaleTimeString('de-CH');
 }
 
+// Parent-EVN per Tipp in die Zwischenablage, damit sie in der Fahrzeugsuche eingefügt werden kann.
+async function copyText(element) {
+    const value = element.dataset.copy;
+    try {
+        await navigator.clipboard.writeText(value);
+    } catch {
+        const area = document.createElement('textarea');
+        area.value = value;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); } catch { /* nichts zu tun */ }
+        area.remove();
+    }
+    element.textContent = 'Kopiert';
+    window.setTimeout(() => { element.textContent = value; }, 1200);
+}
+
 function closeModal() {
     document.getElementById('modal-overlay')?.classList.remove('active');
 }
@@ -75,6 +94,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeModal();
+    });
+    document.addEventListener('click', (event) => {
+        const target = event.target.closest('.copy-evn');
+        if (target) copyText(target);
     });
 
     const trainInput = document.getElementById('trainNumber');
@@ -1422,7 +1445,7 @@ function showDetails(vehicle, stop) {
                 <div class="detail-row"><span class="detail-label">Physische Position:</span> <span class="detail-value">${vehicle.position || '-'}</span></div>
                 <div class="detail-row"><span class="detail-label">Tech. Wagennr.:</span> <span class="detail-value">${vehicle.vehicleIdentifier?.vehicleNumber || '-'}</span></div>
                 <div class="detail-row"><span class="detail-label">EVN:</span> <span class="detail-value detail-value--small">${vehicle.vehicleIdentifier?.evn || '-'}</span></div>
-                ${vehicle.vehicleIdentifier?.parentEvn ? `<div class="detail-row"><span class="detail-label">Parent-EVN:</span> <span class="detail-value detail-value--small">${vehicle.vehicleIdentifier.parentEvn}</span></div>` : ''}
+                ${vehicle.vehicleIdentifier?.parentEvn ? `<div class="detail-row"><span class="detail-label">Parent-EVN:</span> <span class="detail-value detail-value--small copy-evn" role="button" tabindex="0" data-copy="${vehicle.vehicleIdentifier.parentEvn}" title="Zum Kopieren tippen">${vehicle.vehicleIdentifier.parentEvn}</span></div>` : ''}
                 <div class="detail-row"><span class="detail-label">Velohaken:</span> <span class="detail-value">${props.numberBikeHooks || 0}</span></div>
                 <div class="detail-row"><span class="detail-label">Verkehrt ab/bis:</span> <span class="detail-value">${vehicleRange(vehicle).from?.name || '-'} / ${vehicleRange(vehicle).to?.name || '-'}</span></div>
                 ${props.vehicleWillBePutAway === true ? `<div class="detail-row"><span class="detail-label">Wird abgestellt in:</span> <span class="detail-value">${stopLabel(props.toStop?.uic, props.toStop?.name)}</span></div>` : ''}
