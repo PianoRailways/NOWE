@@ -314,14 +314,15 @@ async function startSearch() {
     const target = parseEvnInput(document.getElementById('evn').value);
     const stopInput = document.getElementById('stop').value.trim();
     const date = document.getElementById('date').value;
-    const time = document.getElementById('time').value;
+    // Leere Zeit = jetzt, wie bei den Abfahrtstabellen
+    const time = document.getElementById('time').value || toLocalTimeString(new Date());
     const hours = Number(document.getElementById('hours').value) || 3;
     const type = document.getElementById('direction').value;
     const onlyBls = document.getElementById('only-bls').checked;
     const onlySbahn = document.getElementById('only-sbahn').checked;
 
     if (!target) return showMessage('error', '⚠ Bitte die EVN mit 12 Ziffern (z. B. 94857525030-3) oder 6 Ziffern (z. B. 525030) eingeben.');
-    if (!stopInput || !date || !time) return showMessage('error', '⚠ Bitte Bahnhof, Datum und Zeit eingeben.');
+    if (!stopInput || !date) return showMessage('error', '⚠ Bitte Bahnhof, Datum und Zeit eingeben.');
 
     const range = getFormationDateRange();
     if ((date < range.min || date > range.max)
@@ -329,10 +330,17 @@ async function startSearch() {
         return showMessage('info', 'Abfrage abgebrochen.');
     }
 
+    // Alle Eingaben stehen in der URL. Datum nur, wenn es nicht heute ist, Zeit nur, wenn gesetzt.
     const url = new URL(window.location.href);
-    for (const [key, value] of Object.entries({ evn: document.getElementById('evn').value.trim(), stop: stopInput, date, time })) {
-        url.searchParams.set(key, value);
-    }
+    const setParam = (key, value) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    setParam('evn', document.getElementById('evn').value.trim());
+    setParam('stop', stopInput);
+    setParam('date', date === toLocalDateString(new Date()) ? '' : date);
+    setParam('time', document.getElementById('time').value);
+    setParam('hours', String(hours));
+    setParam('dir', type);
+    setParam('bls', onlyBls ? '1' : '0');
+    setParam('sbahn', onlySbahn ? '1' : '0');
     window.history.replaceState({}, '', url);
 
     const run = { cancelled: false, wake: null, onStatus: null };
@@ -432,13 +440,16 @@ document.addEventListener('DOMContentLoaded', () => {
     dateInput.min = range.min;
     dateInput.max = range.max;
     dateInput.value = toLocalDateString(now);
-    document.getElementById('time').value = toLocalTimeString(now);
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('evn')) document.getElementById('evn').value = params.get('evn');
     if (params.get('stop')) document.getElementById('stop').value = params.get('stop');
     if (params.get('date')) dateInput.value = params.get('date');
     if (params.get('time')) document.getElementById('time').value = params.get('time');
+    if (params.get('hours')) document.getElementById('hours').value = params.get('hours');
+    if (params.get('dir')) document.getElementById('direction').value = params.get('dir');
+    if (params.get('bls')) document.getElementById('only-bls').checked = params.get('bls') !== '0';
+    if (params.get('sbahn')) document.getElementById('only-sbahn').checked = params.get('sbahn') !== '0';
 
     document.getElementById('fetch-button').addEventListener('click', startSearch);
     document.getElementById('stop-button').addEventListener('click', () => {
