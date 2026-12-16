@@ -172,3 +172,282 @@ function evuFor(operator) {
     const code = String(operator || '').replace(/\D/g, '');
     return TO_CODE_EVU[code] || '';
 }
+
+// ─── Formation: Cache und Rate-Limit ─────────────────────────────────────────
+// Die API erlaubt 50 Anfragen pro Minute für den ganzen Schlüssel, mehrere User teilen
+// sich das. Darum hat jeder Browser ein eigenes Budget im gleitenden 60-Sekunden-Fenster.
+const RATE_LIMIT_PER_MIN = 25;
+const RATE_WINDOW_MS = 60000;
+const RATE_PAUSE_S = 60;
+const MAX_RATE_FAILS = 3;
+const CACHE_PREFIX = 'fz-formation:';
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const requestStamps = [];
+
+function cacheKey(number, date, evu) {
+    return `${CACHE_PREFIX}${number}|${date}|${evu}`;
+}
+
+function cacheGet(key) {
+    try {
+        const entry = JSON.parse(localStorage.getItem(key));
+        if (entry && Date.now() - entry.t < CACHE_TTL_MS && Array.isArray(entry.evns)) return entry.evns;
+    } catch { /* kaputter Eintrag */ }
+    return null;
+}
+
+// Gespeichert werden nur die EVN, nicht die ganze Formation. Leere Liste = keine Daten.
+function cacheSet(key, evns) {
+    try {
+        localStorage.setItem(key, JSON.stringify({ t: Date.now(), evns }));
+    } catch { /* Speicher voll, dann eben ohne Cache */ }
+}
+
+function cacheCleanup() {
+    try {
+        for (const key of Object.keys(localStorage)) {
+            if (!key.startsWith(CACHE_PREFIX)) continue;
+            let entry = null;
+            try { entry = JSON.parse(localStorage.getItem(key)); } catch { /* wird entfernt */ }
+            if (!entry || Date.now() - entry.t >= CACHE_TTL_MS) localStorage.removeItem(key);
+        }
+    } catch { /* ignorieren */ }
+}
+
+function sleep(ms, run) {
+    return new Promise((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        run.wake = () => { clearTimeout(timer); resolve(); };
+    });
+}
+
+async function waitForSlot(run) {
+    while (!run.cancelled) {
+        const now = Date.now();
+        while (requestStamps.length && now - requestStamps[0] >= RATE_WINDOW_MS) requestStamps.shift();
+        if (requestStamps.length < RATE_LIMIT_PER_MIN) {
+            requestStamps.push(now);
+            return;
+        }
+        await sleep(requestStamps[0] + RATE_WINDOW_MS - now + 50, run);
+    }
+}
+
+// Liefert die EVN aller Fahrzeuge des Zugs (Ziffern). Aus dem Cache ohne Anfrage.
+async function loadEvns(candidate, evu, date, run) {
+    const key = cacheKey(candidate.number, date, evu);
+    const cached = cacheGet(key);
+    if (cached) return cached;
+
+    await waitForSlot(run);
+    if (run.cancelled) return null;
+    const reply = await fetch(`./proxy.php?${new URLSearchParams({ trainNumber: candidate.number, operationDate: date, ...(evu ? { evu } : {}) })}`);
+    if (reply.status === 429) throw new Error('Rate Limit');
+    if (reply.status === 404) {
+        cacheSet(key, []);
+        return [];
+    }
+    const body = await reply.text();
+    let data;
+    try { data = JSON.parse(body.slice(body.indexOf('{'))); } catch { throw new Error('Antwort ohne JSON'); }
+    if (!reply.ok || data.error) {
+        if (/limit/i.test(JSON.stringify(data.error || ''))) throw new Error('Rate Limit');
+        throw new Error(data.error?.message || `HTTP ${reply.status}`);
+    }
+    const evns = [];
+    for (const formation of data.formations || []) {
+        for (const vehicle of formation.formationVehicles || []) {
+            const id = vehicle.vehicleIdentifier || {};
+            if (id.evn || id.parentEvn) evns.push({ evn: id.evn || '', parentEvn: id.parentEvn || '' });
+        }
+    }
+    cacheSet(key, evns);
+    return evns;
+}
+
+// ─── Suche ───────────────────────────────────────────────────────────────────
+let currentRun = null;
+
+function setRunning(running) {
+    document.getElementById('fetch-button').disabled = running;
+    document.getElementById('stop-button').hidden = !running;
+}
+
+function formatClock(ms) {
+    return new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+}
+
+function renderResult(state) {
+    const { target, matches, checked, total, status } = state;
+    const lines = [...new Set(matches.map((m) => m.group))]
+        .sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+    let summary;
+    if (lines.length) summary = `Fahrzeug ${escapeHtml(target.label)} im Fenster auf: ${lines.map(escapeHtml).join(', ')}`;
+    else if (state.finished) summary = `Fahrzeug ${escapeHtml(target.label)} im Fenster nicht gefunden`;
+    else summary = `Suche nach Fahrzeug ${escapeHtml(target.label)}`;
+
+    const groups = lines.map((group) => {
+        const hits = matches.filter((m) => m.group === group).sort((a, b) => a.time - b.time).map((m) => {
+            const href = withCountdownParam(`../formation-new/?${new URLSearchParams({ train: m.number, ...(m.evu ? { evu: m.evu } : {}), date: state.date })}`);
+            return `<div class="fz-hit"><span class="fz-hit-time">${formatClock(m.time)}</span><a href="${escapeHtml(href)}">${escapeHtml(m.number)}</a><span class="fz-hit-dest">${escapeHtml(m.destination)}</span></div>`;
+        }).join('');
+        return `<div class="fz-group"><div class="fz-group-title">${escapeHtml(group)}</div>${hits}</div>`;
+    }).join('');
+
+    document.getElementById('result').innerHTML =
+        `<p class="fz-summary">${summary}</p><p class="fz-progress">${escapeHtml(status || `${checked} von ${total} Zügen geprüft`)}</p>${groups}`;
+}
+
+function showMessage(kind, text) {
+    document.getElementById('result').innerHTML = `<div class="${kind}-message">${escapeHtml(text)}</div>`;
+}
+
+async function countdown(seconds, run, label) {
+    for (let left = seconds; left > 0 && !run.cancelled; left--) {
+        run.onStatus(`${label} weiter in ${left} s`);
+        await sleep(1000, run);
+    }
+}
+
+async function startSearch() {
+    if (currentRun) return;
+    const target = parseEvnInput(document.getElementById('evn').value);
+    const stopInput = document.getElementById('stop').value.trim();
+    const date = document.getElementById('date').value;
+    const time = document.getElementById('time').value;
+    const hours = Number(document.getElementById('hours').value) || 3;
+    const type = document.getElementById('direction').value;
+    const onlyBls = document.getElementById('only-bls').checked;
+    const onlySbahn = document.getElementById('only-sbahn').checked;
+
+    if (!target) return showMessage('error', '⚠ Bitte die EVN mit 12 Ziffern (z. B. 94857525030-3) oder 6 Ziffern (z. B. 525030) eingeben.');
+    if (!stopInput || !date || !time) return showMessage('error', '⚠ Bitte Bahnhof, Datum und Zeit eingeben.');
+
+    const range = getFormationDateRange();
+    if ((date < range.min || date > range.max)
+        && !window.confirm('Wirklich abfragen? Die API wird höchstwahrscheinlich keine Antwort haben.')) {
+        return showMessage('info', 'Abfrage abgebrochen.');
+    }
+
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries({ evn: document.getElementById('evn').value.trim(), stop: stopInput, date, time })) {
+        url.searchParams.set(key, value);
+    }
+    window.history.replaceState({}, '', url);
+
+    const run = { cancelled: false, wake: null, onStatus: null };
+    currentRun = run;
+    setRunning(true);
+    const state = { target, date, matches: [], checked: 0, total: 0, status: '', finished: false };
+    run.onStatus = (status) => { state.status = status; renderResult(state); };
+
+    try {
+        showMessage('info', '⏳ Suche Bahnhof...');
+        const place = await resolveStopInput(stopInput);
+        if (!place) return showMessage('error', `⚠ Bahnhof "${stopInput}" nicht gefunden.`);
+
+        showMessage('info', `⏳ Lade ${type === 'departure' ? 'Abfahrten' : 'Ankünfte'} in ${place.name}...`);
+        const from = new Date(`${date}T${time}:00`).getTime();
+        const to = from + hours * 3600000;
+        const events = await scanStop(place.ref, type, from, to);
+
+        const byNumber = new Map();
+        const rejected = [];
+        for (const event of events) {
+            if (!event.rail || !event.number || !(event.time >= from && event.time <= to)) continue;
+            if (onlyBls && !isBls(event.operator)) continue;
+            if (onlySbahn && !isSBahn(event)) {
+                rejected.push({ number: event.number, cat: event.cat, line: event.line, operator: event.operator });
+                continue;
+            }
+            if (!byNumber.has(event.number)) byNumber.set(event.number, event);
+        }
+        const candidates = [...byNumber.values()].sort((a, b) => a.time - b.time);
+        if (!candidates.length) {
+            console.warn('Fahrzeugsuche: keine passenden Züge, verworfene S-Bahn-Kandidaten', rejected.slice(0, 20));
+            return showMessage('info', `Keine passenden Züge in ${place.name} im Fenster ${formatClock(from)} bis ${formatClock(to)}.`);
+        }
+
+        state.total = candidates.length;
+        const uncached = candidates.filter((c) => !cacheGet(cacheKey(c.number, date, onlyBls ? 'BLSP' : evuFor(c.operator)))).length;
+        const minutes = Math.ceil(uncached / RATE_LIMIT_PER_MIN);
+        state.status = `${candidates.length} Züge in ${place.name}, davon ${uncached} ohne Zwischenspeicher, Dauer etwa ${minutes} Min.`;
+        renderResult(state);
+
+        let rateFails = 0;
+        let aborted = false;
+        for (const candidate of candidates) {
+            if (run.cancelled) break;
+            const evu = onlyBls ? 'BLSP' : evuFor(candidate.operator);
+            let evns = null;
+            while (!run.cancelled) {
+                try {
+                    evns = await loadEvns(candidate, evu, date, run);
+                    rateFails = 0;
+                    break;
+                } catch (error) {
+                    if (error.message === 'Rate Limit') {
+                        rateFails++;
+                        if (rateFails >= MAX_RATE_FAILS) { aborted = true; break; }
+                        await countdown(RATE_PAUSE_S, run, 'Limit erreicht,');
+                        continue;
+                    }
+                    console.warn('Formation fehlgeschlagen', candidate.number, error);
+                    break;
+                }
+            }
+            if (aborted || run.cancelled) break;
+            state.checked++;
+            if (evns && evns.some((id) => evnMatches(id, target))) {
+                state.matches.push({ number: candidate.number, evu, time: candidate.time, destination: candidate.destination, group: candidate.line || candidate.cat || '?' });
+            }
+            state.status = '';
+            renderResult(state);
+        }
+
+        if (aborted) state.status = `Abgebrochen wegen Rate-Limit, ${state.checked} von ${state.total} Zügen geprüft. Später nochmals starten, geprüfte Züge sind zwischengespeichert.`;
+        else if (run.cancelled) state.status = `Gestoppt, ${state.checked} von ${state.total} Zügen geprüft.`;
+        else state.finished = true;
+        renderResult(state);
+    } catch (error) {
+        console.warn('Fahrzeugsuche fehlgeschlagen', error);
+        showMessage('error', `⚠ Fehler: ${error.message || 'Unbekannt'}`);
+    } finally {
+        currentRun = null;
+        setRunning(false);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    blockZoom();
+    initHeaderHeight();
+    updateClock();
+    setInterval(updateClock, 1000);
+    cacheCleanup();
+    document.getElementById('btn-home')?.addEventListener('click', () => { window.location = '../'; });
+
+    const range = getFormationDateRange();
+    const dateInput = document.getElementById('date');
+    const now = new Date();
+    dateInput.min = range.min;
+    dateInput.max = range.max;
+    dateInput.value = toLocalDateString(now);
+    document.getElementById('time').value = toLocalTimeString(now);
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('evn')) document.getElementById('evn').value = params.get('evn');
+    if (params.get('stop')) document.getElementById('stop').value = params.get('stop');
+    if (params.get('date')) dateInput.value = params.get('date');
+    if (params.get('time')) document.getElementById('time').value = params.get('time');
+
+    document.getElementById('fetch-button').addEventListener('click', startSearch);
+    document.getElementById('stop-button').addEventListener('click', () => {
+        if (currentRun) { currentRun.cancelled = true; currentRun.wake?.(); }
+    });
+    for (const id of ['evn', 'stop']) {
+        document.getElementById(id).addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') { event.preventDefault(); startSearch(); }
+        });
+    }
+    if (params.get('evn') && params.get('stop')) startSearch();
+});
