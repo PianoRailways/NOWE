@@ -3,6 +3,7 @@ import { initDidokSources, resolveAbbreviation, resolveAbbreviations, findAbbrev
 import { formatCountdown, parseCountdownTime, formatZurichDateTime, isCountdownDefault, withCountdownParam, bindTimeToggle, startCountdownTicker } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { getLineType } from '../shared/line-type.js';
+import { hasFormationSupport as hasOperatorFormation, evuFromOperatorRef } from '../shared/formation-operators.js';
 
 // ─── Produktkategorie-Mapping ────────────────────────────────────────────────
 const CAT = {
@@ -29,43 +30,16 @@ function getCategory(departure) {
     return 'sonstige';
 }
 
-// ─── Formation-fähige Betreiber (siehe /formation/betreiber.txt) ────────────
-// Der Formation-Link ("Wagen"-Nummer klickbar) wird nur angezeigt, wenn der
-// Betreiber der Abfahrt (operatorRef) in dieser Liste vorkommt. Sowohl der
-// EVU-Kürzel (z.B. "SBBP") als auch die numerische Business-Org-ID (z.B. "11")
-// werden akzeptiert, da OJP je nach Betreiber unterschiedliche Werte liefert.
-const FORMATION_OPERATORS = new Set([
-    'blsp', 'ojp:33',
-    'sbbp', 'ojp:11',
-    'sob', 'ojp:82',
-    'zb', 'ojp:86',
-    'tpf', 'ojp:53',
-    'rhb', 'ojp:72',
-    'thurbo', 'ojp:65',
-    'trn', 'ojp:73',
-]);
-
+// ─── Formation-fähige Betreiber ──────────────────────────────────────────────
+// Der Formation-Link (Zugnummer klickbar) wird nur angezeigt, wenn der Betreiber
+// (operatorRef) Formationsdaten liefert. Die Liste steht zentral in
+// shared/formation-operators.js und gilt für alle Module.
 function hasFormationSupport(dep) {
-    const ref = (dep.operatorRef ?? '').toString().trim();
-    if (!ref) return false;
-    return FORMATION_OPERATORS.has(ref.toLowerCase());
+    return hasOperatorFormation(dep.operatorRef);
 }
 
-const toCodeMap = {
-    '33': 'BLSP',
-    '11': 'SBBP',
-    '82': 'SOB',
-    '86': 'ZB',
-    '53': 'TPF',
-    '72': 'RhB',
-    '65': 'THURBO',
-    '73': 'TRN',
-};
-
 function getEvuFromOperatorRef(operatorRef) {
-    if (!operatorRef) return '';
-    const cleanRef = operatorRef.toString().toLowerCase().replace('ojp:', '').trim();
-    return toCodeMap[cleanRef] || '';
+    return evuFromOperatorRef(operatorRef);
 }
 
 // ─── Favoriten ───────────────────────────────────────────────────────────────

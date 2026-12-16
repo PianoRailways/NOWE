@@ -1,35 +1,15 @@
 import { withCountdownParam } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
+import { OJP_FORMATION_OPERATORS, operatorCode, hasFormationSupport, evuFromOperatorRef } from '../shared/formation-operators.js';
 
 // Die Formation-API liefert i.d.R. nur Daten für heute, manchmal für gestern oder morgen.
 const FORMATION_DATE_RANGE_DAYS = 1;
 const SEARCH_PAGE_SIZE = 100;
 const SEARCH_MAX_PAGES = 3;
 
-// Mapping der TOCodes auf die entsprechenden EVU-Kürzel (wie in formation-new)
-const TO_CODE_EVU = {
-    '33': 'BLSP',
-    '11': 'SBBP',
-    '82': 'SOB',
-    '86': 'ZB',
-    '53': 'TPF',
-    '72': 'RhB',
-    '65': 'THURBO',
-    '73': 'TRN',
-};
-
 // Auswahl für die Filter. Ohne Auswahl in einer Gruppe gilt "alle".
-const EVU_OPTIONS = [
-    { code: '33', label: 'BLS' },
-    { code: '11', label: 'SBB' },
-    { code: '82', label: 'SOB' },
-    { code: '53', label: 'TPF' },
-    { code: '65', label: 'THURBO' },
-    { code: '72', label: 'RhB' },
-    { code: '73', label: 'TRN' },
-    { code: '86', label: 'ZB' }
-];
+const EVU_OPTIONS = OJP_FORMATION_OPERATORS.map((operator) => ({ code: operator.code, label: operator.label }));
 const CAT_OPTIONS = ['S', 'R', 'RE', 'IR', 'IC', 'EC', 'ICE'];
 const DEFAULT_EVU = ['33'];
 const DEFAULT_CAT = ['S'];
@@ -172,29 +152,13 @@ async function scanStop(stopRef, type, from, to) {
     return all;
 }
 
-// OperatorRef kommt als "ojp:33" oder als Kürzel ("blsp", "sbbp"). Beides ergibt den TOC-Code.
-const OPERATOR_TEXT_CODES = { blsp: '33', sbbp: '11', sob: '82', zb: '86', tpf: '53', rhb: '72', thurbo: '65', trn: '73' };
-
-function operatorCode(operator) {
-    const ref = String(operator || '').toLowerCase().replace(/^ojp:/, '').trim();
-    if (/^\d+$/.test(ref)) return ref;
-    if (OPERATOR_TEXT_CODES[ref]) return OPERATOR_TEXT_CODES[ref];
-    return ref.includes('bls') ? '33' : ref;
-}
-
-// Nur EVU, die Formationsdaten liefern, wie bei den Abfahrts- und Ankunftstafeln,
-// wo die Zugnummer sonst nicht anklickbar ist. Alle anderen Züge werden nie abgefragt.
-function hasFormationSupport(operator) {
-    return Boolean(TO_CODE_EVU[operatorCode(operator)]);
-}
-
 // Kategorie aus ShortName, sonst aus dem Linientext (S44 → S, IR15 → IR)
 function eventCategory(event) {
     return (event.cat || event.line.match(/^[A-Za-z]+(?=\d|$)/)?.[0] || '').toUpperCase();
 }
 
 function evuFor(operator) {
-    return TO_CODE_EVU[operatorCode(operator)] || '';
+    return evuFromOperatorRef(operator);
 }
 
 // ─── Formation: Cache und Rate-Limit ─────────────────────────────────────────

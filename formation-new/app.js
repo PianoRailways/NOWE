@@ -5,6 +5,7 @@ import { formatCountdown, isCountdownDefault, withCountdownParam, bindTimeToggle
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { showVerkehrstage } from '../shared/verkehrstage.js';
 import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
+import { FORMATION_EVU_NAMES, evuFromCode, codeFromEvu } from '../shared/formation-operators.js';
 
 let tripRefreshTimer = null;
 let markerRefreshTimer = null;
@@ -113,6 +114,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Dropdown mit bekannten EVU, "Andere…" schaltet das Freitextfeld frei
     const evuDropdown = document.getElementById('evu-select');
+    // Die Auswahl kommt aus der zentralen Betreiberliste (shared/formation-operators.js)
+    if (evuDropdown) {
+        const other = evuDropdown.querySelector('option[value="__other"]');
+        for (const name of FORMATION_EVU_NAMES) {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            evuDropdown.insertBefore(option, other);
+        }
+    }
     const syncEvuInput = () => {
         const other = evuDropdown.value === '__other';
         evuSelect.hidden = !other;
@@ -198,7 +209,7 @@ async function fetchFormation() {
 
     resultDiv.innerHTML = `<div class="info-message">⏳ Lade Formation...</div>`;
 
-    const operators = evu ? [evu] : ['SBBP', 'SOB', 'BLSP', 'TPF', 'RhB', 'THURBO', 'TRN', 'ZB', 'MBC', 'OeBB', 'VDBB'];
+    const operators = evu ? [evu] : FORMATION_EVU_NAMES;
     let foundData = null;
     let successfulEvu = '';
     let rateLimitHit = false;
@@ -490,19 +501,6 @@ function createMasterRows(trip, stops) {
     return rows;
 }
 
-// Mapping der TOCodes auf die entsprechenden EVU-Kürzel
-const TO_CODE_EVU = {
-    '33': 'BLSP',
-    '11': 'SBBP',
-    '82': 'SOB',
-    '86': 'zb',
-    '53': 'TPF',
-    '72': 'RhB',
-    '65': 'THURBO',
-    '43': 'CJ',
-    '73': 'TRN',
-};
-
 function updateRelatedJourneys(relationships) {
 
     const currentJourneyId = window.formationData?.journeyMeta?.SJYID || window.formationData?.journeyMeta?.sjyid;
@@ -551,7 +549,7 @@ function updateRelatedJourneys(relationships) {
             link.className = 'related-journey-value';
             link.innerHTML = `${trainNumber}${operationDateLabel(operationDate)}`;
             let url = `./?train=${encodeURIComponent(trainNumber)}`;
-            if (TO_CODE_EVU[toCode]) url += `&evu=${encodeURIComponent(TO_CODE_EVU[toCode])}`;
+            if (evuFromCode(toCode)) url += `&evu=${encodeURIComponent(evuFromCode(toCode))}`;
             if (operationDate) url += `&date=${encodeURIComponent(operationDate)}`;
             link.href = withCountdownParam(url);
             return link;
@@ -801,8 +799,7 @@ function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }
     const scanned = new Set([stopKey(uic)]);
     const checked = new Set([String(currentTrain)]);
     // Ein Zugteil bleibt im selben EVU. Züge anderer EVU werden gar nicht erst abgefragt.
-    const expectedCode = Object.entries(TO_CODE_EVU)
-        .find(([, name]) => name.toLowerCase() === String(evu).toLowerCase())?.[0];
+    const expectedCode = codeFromEvu(evu);
     const sameOperator = (event) => {
         const code = String(event.operator || '').replace(/\D/g, '');
         return !expectedCode || !code || code === expectedCode;
