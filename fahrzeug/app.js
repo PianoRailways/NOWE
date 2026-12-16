@@ -484,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateClock, 1000);
     cacheCleanup();
     document.getElementById('btn-home')?.addEventListener('click', () => { window.location = '../'; });
+    document.getElementById('live-clock')?.addEventListener('click', () => { window.location = './'; });
 
     const range = getFormationDateRange();
     const dateInput = document.getElementById('date');
