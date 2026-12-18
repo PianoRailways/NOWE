@@ -390,13 +390,13 @@ function startTripRefresh() {
     stopMarkerRefresh();
     if (!window.formationData?.trip) return;
     tripRefreshTimer = window.setInterval(refreshTrip, 15000);
-    markerRefreshTimer = window.setInterval(updateVehicleMarker, 10000);
+    markerRefreshTimer = window.setInterval(() => sharedStopChain.updateVehicleMarker(window.formationData), 10000);
     if (tripListenersBound) return;
     tripListenersBound = true;
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             refreshTrip();
-            updateVehicleMarker();
+            sharedStopChain.updateVehicleMarker(window.formationData);
         }
     });
     window.addEventListener('resize', () => {
@@ -1062,89 +1062,6 @@ function stopLabel(uic, name) {
     return tripStop?.name || mappedName || `UIC ${uic || '-'}`;
 }
 
-function timeRow(value, estimated, delay, kind) {
-    const target = estimated || value || '';
-    const countdownDefault = isCountdownDefault() && target;
-    const time = countdownDefault ? formatCountdown(target) : (fmtTime(value) || '--:--');
-    const badge = delayLabel(delay);
-    const badgeHtml = countdownDefault
-        ? badge.replace('class="delay-badge"', 'class="delay-badge" style="display:none"')
-        : badge;
-    return `<div class="time-row" data-tt="${value || ''}" data-est="${estimated || ''}" data-delay="${delay || 0}">
-        <span class="ps-time ps-time--${kind}" data-clock="${fmtTime(value) || '--:--'}"${countdownDefault ? ` data-cd-target="${target}"` : ''}>${time}</span><span class="delay-slot">${badgeHtml}</span>
-    </div>`;
-}
-
-function renderStopChain() {
-    const { stops, rows } = window.formationData;
-    const chain = document.getElementById('stopChain');
-    let previousDay = null;
-    chain.innerHTML = rows.map((row, idx) => {
-        const fIdx = row.fIdx;
-        const stop = fIdx === undefined ? row : stops[fIdx];
-        const isFirst = idx === 0;
-        const isLast = idx === rows.length - 1;
-        const arrival = row.arrival?.timetabled || stop.arrivalTime;
-        const departure = row.departure?.timetabled || stop.departureTime;
-        const cancelled = row.cancelled === true;
-        const rowTime = arrival || departure;
-        const day = rowTime ? rowTime.slice(0, 10) : null;
-        let daySeparator = '';
-        if (day && day !== previousDay && previousDay !== null) {
-            const date = new Date(`${day}T12:00:00`);
-            daySeparator = `<div class="day-separator">${date.toLocaleDateString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>`;
-        }
-        if (day) previousDay = day;
-        const times = isFirst
-            ? timeRow(departure, row.departure?.estimated, cancelled ? null : row.departure?.delaySec, 'dep')
-            : isLast
-                ? timeRow(arrival, row.arrival?.estimated, cancelled ? null : row.arrival?.delaySec, 'arr')
-                : `${timeRow(arrival, row.arrival?.estimated, cancelled ? null : row.arrival?.delaySec, 'arr')}${timeRow(departure, row.departure?.estimated, cancelled ? null : row.departure?.delaySec, 'dep')}`;
-        const quay = fIdx !== undefined ? stops[fIdx].track : row.quay;
-        const quayHtml = sharedStopChain.quayMarkup({ ...row, quay });
-        const link = withCountdownParam(`https://nowe.stellwerksim.ch/?stop=${encodeURIComponent(row.stopPointRef || row.name)}&date=${encodeURIComponent(document.getElementById('date').value)}${arrival ? `&time=${encodeURIComponent(formatTime(arrival))}` : ''}`);
-        const unplanned = row.unplannedStop === true;
-        const service = row.serviceStop === true;
-        const stopClasses = [unplanned ? 'stop-unplanned' : '', cancelled ? 'stop-cancelled' : '', service ? 'service-name' : ''].filter(Boolean).join(' ');
-        const rowBody = `<span class="chain-stop-text"><a class="${stopClasses}" href="${link}">${stopLabel(stop.uic, row.name)}</a>${cancelled ? '<small class="stop-cancelled">Halt entfällt</small>' : ''}${accessIcon(row.accessibility)}${row.requestStop ? '<span class="request-stop-badge">HaV</span>' : ''}</span><span class="chain-quay">${quayHtml}</span>`;
-        const stopClass = [isFirst ? 'formation-stop--first' : '', isLast ? 'formation-stop--last' : '', service ? 'is-service' : ''].filter(Boolean).join(' ');
-        return `${daySeparator}
-            <section class="formation-stop ${stopClass}" data-stop-index="${fIdx ?? ''}" data-row-index="${idx}" data-trip-index="${row.tripIndex ?? ''}">
-                <button class="formation-stop-row ${cancelled ? 'stop-cancelled' : ''}" type="button" data-formation-index="${fIdx ?? ''}" ${fIdx === undefined ? 'disabled' : ''}>
-                    <span class="chain-times">${times}</span>
-                    <span class="chain-marker"><span class="chain-dot"></span></span>
-                    ${rowBody}
-                    ${fIdx === undefined ? '<span></span>' : '<span class="stop-arrow" aria-hidden="true">›</span>'}
-                </button>
-                ${fIdx === undefined ? '' : `<div class="formation-panel" id="formation-panel-${fIdx}"></div>`}
-            </section>`;
-    }).join('');
-
-    chain.querySelectorAll('.formation-stop-row:not([disabled])').forEach((row) => {
-        row.addEventListener('click', (event) => {
-            if (event.target.closest('a')) return;
-            toggleStop(Number(row.dataset.formationIndex));
-        });
-    });
-
-    const now = Date.now();
-    let openIndex = rows.findIndex((row, rowIndex) => row.fIdx !== undefined && (() => {
-        const stop = stops[row.fIdx];
-        const time = rowIndex === rows.length - 1 ? row.arrival?.timetabled || stop.arrivalTime : row.departure?.timetabled || stop.departureTime;
-        return time && new Date(time).getTime() >= now;
-    })());
-    toggleStop(openIndex >= 0 ? rows[openIndex].fIdx : (rows.find(row => row.fIdx !== undefined)?.fIdx ?? -1));
-    setupTimeRows();
-    updateVehicleMarker();
-}
-
-function setupTimeRows() {
-    document.querySelectorAll('.time-row').forEach((row) => {
-        bindTimeToggle(row, row.querySelector('.ps-time'), row.querySelector('.delay-badge'));
-    });
-    startCountdownTicker();
-}
-
 function toggleStop(stopIdx) {
     const openStop = document.querySelector('.formation-stop.is-open')?.dataset.stopIndex;
     if (String(stopIdx) === openStop) stopIdx = -1;
@@ -1160,46 +1077,7 @@ function toggleStop(stopIdx) {
             panel.innerHTML = '';
         }
     });
-    updateVehicleMarker();
-}
-
-function updateVehicleMarker() {
-    const chain = document.getElementById('stopChain');
-    const trip = window.formationData?.trip;
-    if (!chain || !trip?.stops?.length || typeof window.calculateVehiclePosition !== 'function') return;
-
-    let marker = chain.querySelector('.vehicle-position-marker');
-    if (!marker) {
-        marker = document.createElement('span');
-        marker.className = 'vehicle-position-marker';
-        marker.title = 'Aktuelle Zugposition';
-        chain.appendChild(marker);
-    }
-
-    const position = window.calculateVehiclePosition(trip.stops, new Date(), trip);
-    if (!position) {
-        marker.hidden = true;
-        return;
-    }
-
-    const rows = [...chain.querySelectorAll('.formation-stop')];
-    const currentRow = rows.find((row) => Number(row.dataset.tripIndex) === position.stopIndex);
-    if (!currentRow) {
-        marker.hidden = true;
-        return;
-    }
-    const nextRow = position.nextStopIndex === undefined
-        ? currentRow
-        : rows.find((row) => Number(row.dataset.tripIndex) === position.nextStopIndex) || currentRow;
-    const chainRect = chain.getBoundingClientRect();
-    const currentDot = currentRow.querySelector('.chain-dot').getBoundingClientRect();
-    const nextDot = nextRow.querySelector('.chain-dot').getBoundingClientRect();
-    const progress = position.progress || 0;
-    const currentY = currentDot.top + currentDot.height / 2 - chainRect.top;
-    const nextY = nextDot.top + nextDot.height / 2 - chainRect.top;
-    marker.style.top = `${currentY + (nextY - currentY) * progress}px`;
-    marker.style.left = `${currentDot.left + currentDot.width / 2 - chainRect.left}px`;
-    marker.hidden = false;
+    sharedStopChain.updateVehicleMarker(window.formationData);
 }
 
 function renderFormationStrip(stopIdx) {

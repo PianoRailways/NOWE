@@ -100,7 +100,6 @@ body {
     color: var(--text-main);
 }
 
-
 #header-right {
     display: flex;
     gap: 7px;
@@ -108,8 +107,6 @@ body {
     flex-wrap: wrap;
     justify-content: flex-end;
 }
-
-
 
 /*#stop-input {
     background: rgba(255,255,255,0.1);
@@ -130,7 +127,6 @@ body {
 	font-size: 16px;
 	border-radius: 4px;
 }
-
 
 #stop-input::placeholder { color: rgba(255,255,255,0.35); }
 #stop-input:focus {
@@ -250,7 +246,6 @@ body {
     border-radius: 4px;
 }
 
-
 #date-input,
 #time-input {
     outline: none;
@@ -317,7 +312,6 @@ body {
     scrollbar-width: none;
 }
 #fav-bar::-webkit-scrollbar { display: none; }
-
 
 .fav-btn {
     background: rgba(255,255,255,0.08);
@@ -505,7 +499,6 @@ body {
 }
 .th-platform { text-align: right !important; }
 
-
 .departure-table tbody tr {
     border-bottom: 2px solid var(--border);
 }
@@ -521,8 +514,6 @@ body {
 .departure-table tbody .dep-row:hover { 
     background: #1a3a7a !important;
 }
-
-
 
 .departure-table tbody tr:hover {
 	background: #1a3a7a;
@@ -558,7 +549,6 @@ body {
 }
 
 /* Linien-Badges: siehe ../shared/line-badge.css */
-
 
 .journey-num, .journey-num a {
     font-size: 0.8em;
@@ -696,179 +686,6 @@ tr.dep-row.filtered-dest + tr.chain-row {
 /*  PERLSCHNUR */
 .chain-row { background: var(--board-alt) !important; }
 
-.chain {
-    display: flex;
-    flex-direction: column;
-    padding: 8px 16px 4px;
-}
-
-.chain-stop {
-    display: flex;
-    gap: 12px;
-    align-items: stretch;
-}
-
-/*  Dot-Spalte  */
-.chain-dot-col {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 18px;
-    flex-shrink: 0;
-}
-
-/* Wrapper für Dot + eventuellen roten Live-Punkt an der Station */
-.chain-dot-wrapper {
-    position: relative;
-    width: 18px;
-    height: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.chain-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.28);
-    flex-shrink: 0;
-}
-.dot-current {
-    background: white;
-    width: 13px;
-    height: 13px;
-    box-shadow: 0 0 6px rgba(255,255,255,0.55);
-}
-
-/* Roter Live-Punkt an einer Station */
-.dot-train-live {
-    position: absolute;
-    top: 4.77px;
-    right: 4.77px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--live-red);
-    border: 1.5px solid #07163a;
-    box-shadow: 0 0 6px rgba(255, 59, 48, 0.8), 0 0 12px rgba(255, 59, 48, 0.4);
-    animation: pulse-live 1.6s ease-in-out infinite;
-    z-index: 2;
-}
-
-/* ─── Linie zwischen zwei Stationen ─── */
-.chain-line-wrapper {
-    position: relative;
-    width: 2px;
-    flex: 1;
-    min-height: 18px;
-    margin-top: 2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.chain-line {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 2px;
-    background: rgba(255,255,255,0.13);
-}
-
-/* Roter Live-Punkt unterwegs (mittig auf der Linie) */
-.dot-train-between {
-    position: absolute;
-    top: 50%;
-    left: 0;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--live-red);
-    border: 1.5px solid #07163a;
-    box-shadow: 0 0 7px rgba(255, 59, 48, 0.9), 0 0 14px rgba(255, 59, 48, 0.4);
-    animation: pulse-live 1.6s ease-in-out infinite;
-    z-index: 2;
-    margin-left: -4.5px;
-    margin-top: -4.5px;
-}
-
-@keyframes pulse-live {
-    0%   { box-shadow: 0 0 4px rgba(255, 59, 48, 0.9), 0 0 8px rgba(255, 59, 48, 0.4); }
-    50%  { box-shadow: 0 0 9px rgba(255, 59, 48, 1),   0 0 18px rgba(255, 59, 48, 0.6); }
-    100% { box-shadow: 0 0 4px rgba(255, 59, 48, 0.9), 0 0 8px rgba(255, 59, 48, 0.4); }
-}
-
-/* ─── Zeitspalte in der Perlschnur ─── */
-.chain-times {
-    width: 68px;
-    flex-shrink: 0;
-    font-size: 1em;
-    color: var(--text-via);
-    padding-top: 2px;
-    line-height: 1.55;
-}
-.time-row {
-    display: flex;
-    align-items: baseline;
-    white-space: nowrap;
-    gap: 5px;
-    font-size: 0.9em;
-}
-.time-row .label {
-    color: var(--text-dim);
-    font-size: 0.8em;
-    flex-shrink: 0;
-    width: 14px;
-}
-
-/* Verspätete Zeit in der Perlschnur */
-.time-delayed {
-    color: var(--sbb-red);
-    font-weight: 600;
-}
-
-/* Verspätungs-Badge in der Perlschnur */
-.chain-delay {
-    font-size: 0.82em;
-    color: var(--sbb-red);
-    font-weight: 600;
-    margin-left: -1px;
-    letter-spacing: 0;
-}
-
-.chain-delay-early { color: #1e88e5; } /* Blau */
-.chain-delay-minor { color: #43a047; } /* Grün */
-
-/* ─── Info-Spalte ─── */
-.chain-info {
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 10px;
-	padding-left: 10px;
-    margin-left: 1px;
-    flex: 1;
-}
-.chain-name {
-    font-size: 1em;
-    font-weight: 200;
-    color: white;
-}
-.chain-platform {
-    font-size: 0.83em;
-    color: var(--text-dim);
-    margin-top: 1px;
-}
-.chain-current .chain-name { font-weight: 700; }
-
-/* Klickbare Halte */
-.chain-clickable { cursor: pointer; transition: background 0.12s; }
-.chain-clickable .chain-name { text-decoration: none; }
-.chain-clickable:hover .chain-name { color: var(--sob-green); }
-
 .chain-empty {
     color: rgba(255,255,255,0.3);
     font-size: 0.83em;
@@ -938,7 +755,3 @@ tr.dep-row.filtered-dest + tr.chain-row {
     font-size: 0.9em;
     color: var(--text-secondary, #999);
 }
-
-/* Gleisänderung in der Perlschnur: alt durchgestrichen, neu schwarz auf gelb */
-.chain-platform .planned-quay { margin-right: 4px; text-decoration: line-through; }
-.chain-platform .estimated-quay { padding: 1px 6px; border-radius: 2px; background: var(--plat-change); color: #000; font-weight: 700; }
