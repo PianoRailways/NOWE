@@ -75,7 +75,8 @@
 .formation-stop-row.stop-cancelled .chain-dot { border-style: dashed; }
 
 /* Vergangene Halte gedimmt */
-.formation-stop.is-past .formation-stop-row { opacity: .5; }
+.formation-stop.is-past :is(.chain-times, .chain-stop-text, .chain-quay, .chain-dot, .stop-arrow) { opacity: .5; }
+.formation-stop.is-past .chain-marker::before { opacity: .5; }
 
 /* Haltename */
 .chain-stop-text { min-width: 0; padding: var(--chain-pad) 0 var(--chain-pad) 6px; line-height: var(--chain-line); font-weight: 400; }
