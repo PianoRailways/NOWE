@@ -2,6 +2,7 @@ import { fetchDepartures, searchStops, searchStopsNearLocation } from './api-cli
 import * as didokSources from '../script/didok-sources.js';
 import { formatCountdown, parseCountdownTime, formatZurichDateTime, isCountdownDefault, withCountdownParam, bindTimeToggle, startCountdownTicker } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
+import { renderBoardChain } from '../shared/chain-board.js';
 import { getLineType } from '../shared/line-type.js';
 
 const {
@@ -317,12 +318,6 @@ async function loadBoard(stopId = STOP_ID, date = QUERY_DATE, time = QUERY_TIME)
     }
 }
 
-function getDelayClass(delayMinutes) {
-    if (delayMinutes < 0) return 'chain-delay-early';
-    if (delayMinutes < 1) return 'chain-delay-minor';
-    return '';
-}
-
 function updateBoardControls(hasBoard) {
     document.getElementById('departure-time-controls')?.classList.toggle('hidden', !hasBoard);
     document.getElementById('departure-time-controls-next')?.classList.toggle('hidden', !hasBoard);
@@ -625,114 +620,7 @@ function buildChain(dep) {
 
     const pos = computeTrainPosition(dep, all);
 
-    const fmt = iso => iso
-        ? (() => {
-            const match = iso.match(/T(\d{2}):(\d{2})/);
-            return match ? `${match[1]}:${match[2]}` : '';
-          })()
-        : '';
-
-    let html = '<div class="chain">';
-
-    all.forEach((stop, i) => {
-        const isLast    = i === all.length - 1;
-        const stopRef   = stop.stopRef ?? '';
-        const clickable = (stop.type === 'onward' || stop.type === 'previous') && stopRef;
-        const arrIso    = stop.arrivalTime ?? stop.departureTime ?? '';
-        const arrTime   = fmt(stop.arrivalTime);
-        const depTime   = fmt(stop.departureTime);
-
-        const arrDelayHtml = stop.arrivalDelayMinutes !== 0
-            ? `<span class="chain-delay ${getDelayClass(stop.arrivalDelayMinutes)}">${stop.arrivalDelayDisplay}</span>`
-            : '';
-        const depDelayHtml = stop.departureDelayMinutes !== 0
-            ? `<span class="chain-delay ${getDelayClass(stop.departureDelayMinutes)}">${stop.departureDelayDisplay}</span>`
-            : '';
-
-        const arrDisplay = arrTime || '';
-        const depDisplay = depTime || '';
-
-        const isTrainHere  = pos.state === 'at-stop'  && pos.stopIndex  === i;
-        const isTrainAfter = pos.state === 'between'   && pos.fromIndex  === i;
-
-        const platHtml = stop.platformChanged
-            ? `<del class="planned-quay">${stop.plannedPlatform ?? ''}</del><strong class="estimated-quay">${stop.estimatedPlatform ?? ''}</strong>`
-            : (stop.platform || '');
-
-        const stopNameStyle = stop.cancelled 
-            ? 'text-decoration: line-through; color: #666;' 
-            : '';
-        const cancelledBadge = stop.cancelled
-            ? '<span style="background:#e60000; color:#fff; font-size:0.72em; margin-left:6px; font-weight:bold; padding:1px 6px; border-radius:3px; letter-spacing:0.03em;">Ausfall</span>'
-            : '';
-
-        const isServiceStop = stop.noBoardingAtStop && stop.noAlightingAtStop;
-        const serviceStopBadge = isServiceStop
-            ? '<span style="background:#000; color:#aaa; font-size:0.72em; margin-left:6px; font-weight:bold; padding:1px 6px; border-radius:3px; letter-spacing:0.03em;">Diensthalt</span>'
-            : '';
-
-        const requestStopBadge = stop.requestStop
-            ? '<span class="request-stop-badge">HaV</span>'
-            : '';
-
-        // Ausserordentlicher Halt (UnplannedStop) in roter Schrift
-        const unplannedStopStyle = stop.unplannedStop 
-            ? 'color: #a20013; font-weight: normal'
-            : '';
-
-        // Halt nur zum Aussteigen (SD) oder nur zum Einsteigen (SM)
-        let boardingBadge = '';
-        if (stop.noBoardingAtStop && !stop.noAlightingAtStop) {
-            boardingBadge = '<span style="color: #91a7bd; font-size:0.72em; margin-left:6px; font-weight:bold; padding:1px 6px; border-radius:3px; letter-spacing:0.03em;">SD</span>';
-        } else if (stop.noAlightingAtStop && !stop.noBoardingAtStop) {
-            boardingBadge = '<span style="color: #91a7bd; font-size:0.72em; margin-left:6px; font-weight:bold; padding:1px 6px; border-radius:3px; letter-spacing:0.03em;">SM</span>';
-        }
-
-        const dotStyle = stop.cancelled 
-            ? ' style="background:#555;"' 
-            : isServiceStop 
-                ? ' style="background:#000; box-shadow: 0 0 0 2px #444;"'
-                : '';
-
-        html += `
-            <div class="chain-stop chain-${stop.type}${clickable ? ' chain-clickable' : ''}${stop.cancelled ? ' chain-cancelled' : ''}"
-                 ${clickable ? `data-stop-ref="${stopRef}" data-stop-name="${stop.name}" data-arrival-iso="${arrIso}"` : ''}>
-
-                <div class="chain-dot-col">
-                    <div class="chain-dot-wrapper">
-                        <div class="chain-dot${stop.type === 'current' ? ' dot-current' : ''}"${dotStyle}></div>
-                        ${isTrainHere ? '<div class="dot-train-live"></div>' : ''}
-                    </div>
-                    ${!isLast ? `
-                        <div class="chain-line-wrapper">
-                            <div class="chain-line"${stop.cancelled ? ' style="background:rgba(255,255,255,0.05);"' : ''}></div>
-                            ${isTrainAfter ? '<div class="dot-train-between"></div>' : ''}
-                        </div>
-                    ` : ''}
-                </div>
-
-                <div class="chain-times" style="${stop.cancelled ? 'color:#555;' : ''}">
-                    <div class="time-row">
-                        ${arrDisplay
-                            ? `<span class="label">An</span> ${arrDisplay}${!stop.cancelled ? arrDelayHtml : ''}`
-                            : '&nbsp;'}
-                    </div>
-                    <div class="time-row">
-                        ${depDisplay
-                            ? `<span class="label">Ab</span> ${depDisplay}${!stop.cancelled ? depDelayHtml : ''}`
-                            : '&nbsp;'}
-                    </div>
-                </div>
-
-                <div class="chain-info">
-                    <div class="chain-name" style="${stopNameStyle}${unplannedStopStyle}">${stop.name}${cancelledBadge}${serviceStopBadge}${requestStopBadge}${boardingBadge}</div>
-                    ${platHtml ? `<div class="chain-platform">${usesEdge(dep) ? 'Kt.' : 'Gl.'} ${platHtml}</div>` : ''}
-                </div>
-            </div>
-        `;
-    });
-
-    html += '</div>';
+    let html = renderBoardChain(all, pos, { quayLabel: usesEdge(dep) ? 'Kt.' : 'Gl.', clickIsoFallsBackToDeparture: true });
 
     const metaParts = [];
     if (dep.journeyRef) {
