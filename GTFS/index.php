@@ -106,14 +106,6 @@ if ($searchType === 'number' && $error === '' && count($results) > 0) {
     }
 }
 
-$categoryLabels = ['train' => 'Zug', 'tram' => 'Tram', 'bus' => 'Bus', 'other' => 'Sonstige'];
-$availableCategories = [];
-$availableLines = [];
-foreach ($results as $row) {
-    if ($row['cat'] !== '') $availableCategories[$row['cat']] = true;
-    if ($row['line'] !== '') $availableLines[$row['cat']][$row['line']] = true;
-}
-$showFilter = count($results) > 1 && (count($availableCategories) > 1 || array_sum(array_map('count', $availableLines)) > 1);
 
 if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
     if (strlen($sjyidQuery) > 200) {
@@ -202,7 +194,7 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
         <h1>Fahrten- und SJYID-Suche</h1>
     </section>
 
-    <form class="gtfs-form" method="GET" action="">
+    <form class="gtfs-form" id="number-form" method="GET" action="">
         <input type="hidden" name="search" value="number">
         <div class="gtfs-field gtfs-field--number">
             <label for="number">Fahrtnummer:</label>
@@ -215,19 +207,18 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
                 <input type="date" id="date-picker" value="<?= htmlspecialchars(substr($date, 0, 4) . '-' . substr($date, 4, 2) . '-' . substr($date, 6, 2)) ?>" aria-label="Datum" title="Datum wählen">
             </div>
         </div>
-        <div class="gtfs-field gtfs-field--filter">
-            <label>Filter (optional):</label>
-            <div class="gtfs-filter-chips">
-                <?php foreach (['' => 'Alle', 'train' => 'Zug', 'tram' => 'Tram', 'bus' => 'Bus'] as $catKey => $catLabel): ?>
-                    <label class="gtfs-chip<?= $catFilter === $catKey ? ' active' : '' ?>">
-                        <input type="radio" name="cat" value="<?= $catKey ?>"<?= $catFilter === $catKey ? ' checked' : '' ?>><?= $catLabel ?>
-                    </label>
-                <?php endforeach; ?>
-                <input type="text" name="line" class="gtfs-line-input" value="<?= htmlspecialchars($lineFilter) ?>" placeholder="Linie" maxlength="12" autocomplete="off" aria-label="Linie">
-            </div>
-        </div>
         <button type="submit">Suchen</button>
     </form>
+
+    <div class="gtfs-filterbar">
+        <span class="filter-label">Filter:</span>
+        <?php foreach (['' => 'Alle', 'train' => 'Zug', 'tram' => 'Tram', 'bus' => 'Bus'] as $catKey => $catLabel): ?>
+            <label class="filter-btn<?= $catFilter === $catKey ? ' active' : '' ?>">
+                <input type="radio" name="cat" value="<?= $catKey ?>" form="number-form"<?= $catFilter === $catKey ? ' checked' : '' ?>><?= $catLabel ?>
+            </label>
+        <?php endforeach; ?>
+        <input type="text" name="line" form="number-form" class="gtfs-line-input" value="<?= htmlspecialchars($lineFilter) ?>" placeholder="Linie (z.B. S1, 31)" maxlength="12" autocomplete="off" aria-label="Linie">
+    </div>
 
     <form class="gtfs-form gtfs-sjyid-form" method="GET" action="">
         <input type="hidden" name="search" value="sjyid">
@@ -273,29 +264,14 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
     <?php endif; ?>
 
     <?php if (!empty($results)): ?>
-        <h2 class="gtfs-results-title">Gefundene Fahrten (<span id="gtfs-result-count"><?= count($results) ?></span>)</h2>
-        <?php if ($showFilter): ?>
-            <div class="gtfs-filter" id="gtfs-filter">
-                <?php if (count($availableCategories) > 1): ?>
-                    <div class="gtfs-filter-chips">
-                        <button type="button" class="gtfs-chip active" data-cat="">Alle</button>
-                        <?php foreach ($categoryLabels as $catKey => $catLabel): ?>
-                            <?php if (isset($availableCategories[$catKey])): ?>
-                                <button type="button" class="gtfs-chip" data-cat="<?= $catKey ?>"><?= $catLabel ?></button>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-                <select id="gtfs-line-filter" aria-label="Linie" hidden></select>
-            </div>
-        <?php endif; ?>
+        <h2 class="gtfs-results-title">Gefundene Fahrten (<?= count($results) ?>)</h2>
         <div class="gtfs-trips">
             <?php foreach ($results as $row): ?>
                 <?php
                     $sjyidEncoded = urlencode($row['sjyid']);
                     $noweUrl = "https://nowe.stellwerksim.ch/trip/?sjyid=" . $sjyidEncoded . "&date=" . $formattedDate;
                 ?>
-                <a href="<?= htmlspecialchars($noweUrl) ?>" class="gtfs-trip-row" data-cat="<?= htmlspecialchars($row['cat']) ?>" data-line="<?= htmlspecialchars($row['line']) ?>">
+                <a href="<?= htmlspecialchars($noweUrl) ?>" class="gtfs-trip-row">
                     <span class="gtfs-trip-top">
                         <?= htmlspecialchars($number) ?>
                         <?php if ($row['line'] !== ''): ?><span class="gtfs-trip-line"><?= htmlspecialchars($row['line']) ?></span><?php endif; ?>
@@ -325,11 +301,14 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
             datePicker.value = `${match[3]}-${match[2]}-${match[1]}`;
         }
 
-        document.querySelectorAll('.gtfs-form .gtfs-chip input[type="radio"]').forEach(radio => {
+        const numberForm = document.getElementById('number-form');
+        document.querySelectorAll('.gtfs-filterbar input[type="radio"]').forEach(radio => {
             radio.addEventListener('change', () => {
-                document.querySelectorAll('.gtfs-form .gtfs-chip').forEach(chip => {
-                    chip.classList.toggle('active', chip.contains(radio) && radio.checked);
+                document.querySelectorAll('.gtfs-filterbar .filter-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.contains(radio));
                 });
+                // Läuft bereits eine Suche, gleich neu suchen
+                if (numberInput.value !== '' && dateInput.value.length === 10) numberForm.requestSubmit();
             });
         });
 
@@ -367,54 +346,6 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
                 }
             }
         });
-
-        (function initTripFilter() {
-            const filter = document.getElementById('gtfs-filter');
-            if (!filter) return;
-            const rows = Array.from(document.querySelectorAll('.gtfs-trips .gtfs-trip-row[data-cat]'));
-            const chips = Array.from(filter.querySelectorAll('.gtfs-chip'));
-            const lineSelect = document.getElementById('gtfs-line-filter');
-            const counter = document.getElementById('gtfs-result-count');
-            let activeCat = '';
-
-            function fillLines() {
-                const lines = new Set();
-                rows.forEach(row => {
-                    if ((!activeCat || row.dataset.cat === activeCat) && row.dataset.line) lines.add(row.dataset.line);
-                });
-                const sorted = Array.from(lines).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
-                lineSelect.innerHTML = '';
-                lineSelect.add(new Option('Alle Linien', ''));
-                sorted.forEach(line => lineSelect.add(new Option(line, line)));
-                lineSelect.hidden = sorted.length < 2;
-            }
-
-            function applyFilter() {
-                const line = lineSelect.value;
-                let visible = 0;
-                rows.forEach(row => {
-                    const show = (!activeCat || row.dataset.cat === activeCat) && (!line || row.dataset.line === line);
-                    row.hidden = !show;
-                    if (show) {
-                        visible++;
-                        row.classList.toggle('row-even', visible % 2 === 0);
-                        row.classList.toggle('row-odd', visible % 2 === 1);
-                    }
-                });
-                counter.textContent = visible;
-            }
-
-            chips.forEach(chip => chip.addEventListener('click', () => {
-                activeCat = chip.dataset.cat;
-                chips.forEach(c => c.classList.toggle('active', c === chip));
-                fillLines();
-                applyFilter();
-            }));
-            lineSelect.addEventListener('change', applyFilter);
-
-            fillLines();
-            applyFilter();
-        })();
 
         function updateClock() {
             const clock = document.getElementById('live-clock');

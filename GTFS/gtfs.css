@@ -23,18 +23,13 @@
 .gtfs-trip-row { display: block; padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--text-main); text-decoration: none; }
 .gtfs-trip-row:nth-child(even), .gtfs-trip-row.row-even { background: var(--board-row); }
 .gtfs-trip-row:nth-child(odd), .gtfs-trip-row.row-odd { background: var(--board-alt); }
-.gtfs-trip-row[hidden] { display: none; }
-.gtfs-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px 12px; }
-.gtfs-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.gtfs-chip { position: relative; padding: 7px 14px; border: 1px solid rgba(255,255,255,0.18); border-radius: 3px; background: rgba(255,255,255,0.06); color: var(--text-main); font: inherit; font-size: 0.85em; font-weight: 700; cursor: pointer; }
-.gtfs-chip.active { border-color: var(--sbb-orange); background: rgba(255,255,255,0.14); }
-#gtfs-line-filter { padding: 7px 28px 7px 10px; border: 1px solid rgba(255,255,255,0.18); border-radius: 3px; background-color: #26262b; color: #fff; font: inherit; font-size: 0.85em; color-scheme: dark; -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23bbb'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
-#gtfs-line-filter option { background-color: #26262b; color: #fff; }
-.gtfs-form .gtfs-chip { display: inline-block; margin: 0; color: var(--text-main); }
-.gtfs-form .gtfs-chip input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
-.gtfs-line-input { width: 90px !important; padding: 7px 10px !important; font-size: 0.85em; }
-.gtfs-field--filter { flex: 2; }
-#gtfs-line-filter[hidden] { display: none; }
+/* Filterleiste im Stil der Abfahrten (#filter-bar), Buttons aus .filter-btn */
+.gtfs-filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; background: #081540; border-bottom: 1px solid var(--border); }
+.gtfs-filterbar .filter-btn { position: relative; }
+.gtfs-filterbar .filter-btn input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.gtfs-line-input { flex: 1; min-width: 120px; max-width: 220px; padding: 7px 10px; border: 1px solid #888; border-radius: 4px; background: rgba(255,255,255,0.05); color: var(--text-main); font: inherit; font-size: 0.85em; }
+.gtfs-line-input:focus { outline: none; border-color: rgba(255,255,255,0.5); background: rgba(255,255,255,0.08); }
+.gtfs-line-input::placeholder { color: rgba(255,255,255,0.35); }
 .gtfs-trip-line { font-weight: 700; }
 .gtfs-trip-top, .gtfs-trip-bottom { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .gtfs-trip-top { font-size: 0.9em; }
