@@ -5,6 +5,9 @@ $sjyidQuery = trim($_GET['sjyid'] ?? '');
 $dateInput = trim($_GET['date'] ?? '');
 $date = date('Ymd');
 $error = '';
+$catInput = $_GET['cat'] ?? '';
+$catFilter = in_array($catInput, ['train', 'tram', 'bus', 'other'], true) ? $catInput : '';
+$lineFilter = trim($_GET['line'] ?? '');
 $numberCandidates = $number === '' ? [] : [$number];
 if (preg_match('/:(\d+)$/', $number, $numberMatch)) {
     $numberCandidates[] = $numberMatch[1];
@@ -79,6 +82,14 @@ if ($searchType === 'number' && $number !== '' && $error === '' && file_exists($
             $resultRow['line'] = $hasRouteInfo ? (string) $resultRow['route_short_name'] : '';
         }
         unset($resultRow);
+
+        // Filter aus dem Suchformular (nur mit neuer Datenbank möglich)
+        if ($hasRouteInfo && ($catFilter !== '' || $lineFilter !== '')) {
+            $results = array_values(array_filter($results, function ($row) use ($catFilter, $lineFilter) {
+                return ($catFilter === '' || $row['cat'] === $catFilter)
+                    && ($lineFilter === '' || strcasecmp($row['line'], $lineFilter) === 0);
+            }));
+        }
 
     } catch (Exception $e) {
         $error = 'Datenbankfehler bei der Abfrage.';
@@ -204,6 +215,17 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
                 <input type="date" id="date-picker" value="<?= htmlspecialchars(substr($date, 0, 4) . '-' . substr($date, 4, 2) . '-' . substr($date, 6, 2)) ?>" aria-label="Datum" title="Datum wählen">
             </div>
         </div>
+        <div class="gtfs-field gtfs-field--filter">
+            <label>Filter (optional):</label>
+            <div class="gtfs-filter-chips">
+                <?php foreach (['' => 'Alle', 'train' => 'Zug', 'tram' => 'Tram', 'bus' => 'Bus'] as $catKey => $catLabel): ?>
+                    <label class="gtfs-chip<?= $catFilter === $catKey ? ' active' : '' ?>">
+                        <input type="radio" name="cat" value="<?= $catKey ?>"<?= $catFilter === $catKey ? ' checked' : '' ?>><?= $catLabel ?>
+                    </label>
+                <?php endforeach; ?>
+                <input type="text" name="line" class="gtfs-line-input" value="<?= htmlspecialchars($lineFilter) ?>" placeholder="Linie" maxlength="12" autocomplete="off" aria-label="Linie">
+            </div>
+        </div>
         <button type="submit">Suchen</button>
     </form>
 
@@ -302,6 +324,14 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
             // Ungültige Daten verwirft der Picker selbst (Wert wird leer)
             datePicker.value = `${match[3]}-${match[2]}-${match[1]}`;
         }
+
+        document.querySelectorAll('.gtfs-form .gtfs-chip input[type="radio"]').forEach(radio => {
+            radio.addEventListener('change', () => {
+                document.querySelectorAll('.gtfs-form .gtfs-chip').forEach(chip => {
+                    chip.classList.toggle('active', chip.contains(radio) && radio.checked);
+                });
+            });
+        });
 
         numberInput.addEventListener('input', () => {
             numberInput.value = numberInput.value.replace(/\D/g, '');
