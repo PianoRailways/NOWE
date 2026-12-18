@@ -21,3 +21,10 @@ Header set Access-Control-Allow-Headers "Content-Type, Authorization"
         SecRequestBodyAccess Off
     </IfModule>
 </Files>
+# 3. PWA
+AddType application/manifest+json .webmanifest
+<Files "sw.js">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "no-cache"
+    </IfModule>
+</Files>
