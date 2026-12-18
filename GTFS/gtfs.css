@@ -21,8 +21,16 @@
 .gtfs-results-title { padding: 16px 14px 8px; font-size: 1em; color: var(--text-main); }
 .gtfs-trips { display: flex; flex-direction: column; }
 .gtfs-trip-row { display: block; padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--text-main); text-decoration: none; }
-.gtfs-trip-row:nth-child(even) { background: var(--board-row); }
-.gtfs-trip-row:nth-child(odd) { background: var(--board-alt); }
+.gtfs-trip-row:nth-child(even), .gtfs-trip-row.row-even { background: var(--board-row); }
+.gtfs-trip-row:nth-child(odd), .gtfs-trip-row.row-odd { background: var(--board-alt); }
+.gtfs-trip-row[hidden] { display: none; }
+.gtfs-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px 12px; }
+.gtfs-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gtfs-chip { padding: 7px 14px; border: 1px solid rgba(255,255,255,0.18); border-radius: 3px; background: rgba(255,255,255,0.06); color: var(--text-main); font: inherit; font-size: 0.85em; font-weight: 700; cursor: pointer; }
+.gtfs-chip.active { border-color: var(--sbb-orange); background: rgba(255,255,255,0.14); }
+#gtfs-line-filter { padding: 7px 10px; border: 1px solid rgba(255,255,255,0.18); border-radius: 3px; background: rgba(255,255,255,0.06); color: var(--text-main); font: inherit; font-size: 0.85em; color-scheme: dark; }
+#gtfs-line-filter[hidden] { display: none; }
+.gtfs-trip-line { font-weight: 700; }
 .gtfs-trip-top, .gtfs-trip-bottom { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .gtfs-trip-top { font-size: 0.9em; }
 .gtfs-trip-sjyid { color: var(--text-via); font-family: monospace; font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

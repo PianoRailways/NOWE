@@ -145,7 +145,9 @@ $pdo->exec('CREATE TABLE trips (
     sig_detail TEXT,
     agency_id TEXT NOT NULL DEFAULT \'\',
     route_id TEXT NOT NULL DEFAULT \'\',
-    direction_id TEXT NOT NULL DEFAULT \'\'
+    direction_id TEXT NOT NULL DEFAULT \'\',
+    route_type INTEGER,
+    route_short_name TEXT NOT NULL DEFAULT \'\'
 )');
 $pdo->exec('CREATE TABLE agencies (
     agency_id TEXT PRIMARY KEY,
@@ -445,12 +447,17 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
     $defaultAgencyId = count($feedAgencyIds) === 1 ? (string)array_key_first($feedAgencyIds) : '';
     $routeAgencies = [];
     $routeTypeColumn = $routeColumns['route_type'] ?? null;
+    $routeNameColumn = $routeColumns['route_short_name'] ?? null;
     $railRoutes = [];
+    $routeTypes = [];
+    $routeNames = [];
     while (($r = fgetcsv($fp, 0, ',', '"', '')) !== false) {
         if (count($r) < $routeCount) continue;
         $routeId = trim($r[$routeColumns['route_id']]);
         $agencyId = $routeAgencyColumn !== null ? trim($r[$routeAgencyColumn]) : '';
         $routeAgencies[$routeId] = $agencyId !== '' ? $agencyId : $defaultAgencyId;
+        if ($routeTypeColumn !== null && trim($r[$routeTypeColumn]) !== '') $routeTypes[$routeId] = (int)$r[$routeTypeColumn];
+        if ($routeNameColumn !== null) $routeNames[$routeId] = trim($r[$routeNameColumn]);
         if ($routeTypeColumn !== null && isRailType((int)$r[$routeTypeColumn])) $railRoutes[$routeId] = true;
     }
     fclose($fp);
@@ -459,7 +466,7 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
         'route_id', 'service_id', 'trip_id', 'trip_headsign', 'trip_short_name', 'direction_id', 'original_trip_id',
     ]);
     $iHints = $c['hints'] ?? null;
-    $insTrip = $pdo->prepare('INSERT INTO trips (trip_short_name, service_id, destination, sjyid, hints, trip_id, feed, agency_id, route_id, direction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $insTrip = $pdo->prepare('INSERT INTO trips (trip_short_name, service_id, destination, sjyid, hints, trip_id, feed, agency_id, route_id, direction_id, route_type, route_short_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $pdo->beginTransaction();
     $count = 0;
     $skipped = 0;
@@ -478,6 +485,7 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
             $sjyid = deriveOjpId($r[$c['trip_id']], $r[$c['direction_id']]);
             if ($sjyid !== '') $derived++; else $unresolved++;
         }
+        $tripRouteId = trim($r[$c['route_id']]);
         $insTrip->execute([
             $short,
             $id,
@@ -486,9 +494,11 @@ function importFeed(PDO $pdo, string $key, string $source, int $from, int $to): 
             $iHints !== null ? $r[$iHints] : '',
             $r[$c['trip_id']],
             $key,
-            $routeAgencies[trim($r[$c['route_id']])] ?? $defaultAgencyId,
-            trim($r[$c['route_id']]),
+            $routeAgencies[$tripRouteId] ?? $defaultAgencyId,
+            $tripRouteId,
             trim($r[$c['direction_id']]),
+            $routeTypes[$tripRouteId] ?? null,
+            $routeNames[$tripRouteId] ?? '',
         ]);
         $count++;
     }

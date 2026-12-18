@@ -36,7 +36,18 @@ if ($searchType === 'number' && $dateInput === '') {
     $error = $error ?: 'Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';
 }
 
+// GTFS route_type (inkl. erweiterte Typen) auf Zug, Tram, Bus oder Sonstige abbilden
+function tripCategory($type): string {
+    if ($type === null || $type === '') return 'other';
+    $t = (int) $type;
+    if ($t === 2 || ($t >= 100 && $t < 200) || ($t >= 300 && $t < 500)) return 'train';
+    if ($t === 0 || ($t >= 900 && $t < 1000)) return 'tram';
+    if ($t === 3 || $t === 11 || ($t >= 200 && $t < 300) || ($t >= 700 && $t < 900)) return 'bus';
+    return 'other';
+}
+
 $results = [];
+$hasRouteInfo = false;
 $sjyidResults = [];
 $formattedDate = strlen($date) === 8 ? substr($date, 0, 4) . '-' . substr($date, 4, 2) . '-' . substr($date, 6, 2) : date('Y-m-d');
 $dbFile = __DIR__ . '/transit.sqlite';
@@ -48,9 +59,14 @@ if ($searchType === 'number' && $number !== '' && $error === '' && file_exists($
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
         ]);
 
+        // Ältere Datenbanken kennen route_type und route_short_name noch nicht
+        $tripColumns = array_column($pdo->query('PRAGMA table_info(trips)')->fetchAll(), 'name');
+        $hasRouteInfo = in_array('route_type', $tripColumns, true) && in_array('route_short_name', $tripColumns, true);
+        $routeSelect = $hasRouteInfo ? ', t.route_type, t.route_short_name' : '';
+
         $numberPlaceholders = implode(', ', array_fill(0, count($numberCandidates), '?'));
         $stmt = $pdo->prepare("
-            SELECT DISTINCT t.destination, t.sjyid, t.hints
+            SELECT DISTINCT t.destination, t.sjyid, t.hints$routeSelect
             FROM trips t
             JOIN service_dates d ON d.service_id = t.service_id
             WHERE t.trip_short_name IN ($numberPlaceholders) AND d.date = ?
@@ -58,10 +74,35 @@ if ($searchType === 'number' && $number !== '' && $error === '' && file_exists($
         $stmt->execute([...$numberCandidates, (int) $date]);
         $results = $stmt->fetchAll();
 
+        foreach ($results as &$resultRow) {
+            $resultRow['cat'] = $hasRouteInfo ? tripCategory($resultRow['route_type']) : '';
+            $resultRow['line'] = $hasRouteInfo ? (string) $resultRow['route_short_name'] : '';
+        }
+        unset($resultRow);
+
     } catch (Exception $e) {
         $error = 'Datenbankfehler bei der Abfrage.';
     }
 }
+
+// Genau eine Fahrt gefunden: gleich öffnen. Der Redirect landet nicht im Verlauf,
+// "Zurück" führt also wieder zur Suche und nicht in eine Schleife.
+if ($searchType === 'number' && $error === '' && count($results) > 0) {
+    $uniqueSjyids = array_unique(array_column($results, 'sjyid'));
+    if (count($uniqueSjyids) === 1 && reset($uniqueSjyids) !== '') {
+        header('Location: https://nowe.stellwerksim.ch/trip/?sjyid=' . urlencode((string) reset($uniqueSjyids)) . '&date=' . $formattedDate);
+        exit;
+    }
+}
+
+$categoryLabels = ['train' => 'Zug', 'tram' => 'Tram', 'bus' => 'Bus', 'other' => 'Sonstige'];
+$availableCategories = [];
+$availableLines = [];
+foreach ($results as $row) {
+    if ($row['cat'] !== '') $availableCategories[$row['cat']] = true;
+    if ($row['line'] !== '') $availableLines[$row['cat']][$row['line']] = true;
+}
+$showFilter = count($results) > 1 && (count($availableCategories) > 1 || array_sum(array_map('count', $availableLines)) > 1);
 
 if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
     if (strlen($sjyidQuery) > 200) {
@@ -210,16 +251,32 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
     <?php endif; ?>
 
     <?php if (!empty($results)): ?>
-        <h2 class="gtfs-results-title">Gefundene Fahrten (<?= count($results) ?>)</h2>
+        <h2 class="gtfs-results-title">Gefundene Fahrten (<span id="gtfs-result-count"><?= count($results) ?></span>)</h2>
+        <?php if ($showFilter): ?>
+            <div class="gtfs-filter" id="gtfs-filter">
+                <?php if (count($availableCategories) > 1): ?>
+                    <div class="gtfs-filter-chips">
+                        <button type="button" class="gtfs-chip active" data-cat="">Alle</button>
+                        <?php foreach ($categoryLabels as $catKey => $catLabel): ?>
+                            <?php if (isset($availableCategories[$catKey])): ?>
+                                <button type="button" class="gtfs-chip" data-cat="<?= $catKey ?>"><?= $catLabel ?></button>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+                <select id="gtfs-line-filter" aria-label="Linie" hidden></select>
+            </div>
+        <?php endif; ?>
         <div class="gtfs-trips">
             <?php foreach ($results as $row): ?>
                 <?php
                     $sjyidEncoded = urlencode($row['sjyid']);
                     $noweUrl = "https://nowe.stellwerksim.ch/trip/?sjyid=" . $sjyidEncoded . "&date=" . $formattedDate;
                 ?>
-                <a href="<?= htmlspecialchars($noweUrl) ?>" class="gtfs-trip-row">
+                <a href="<?= htmlspecialchars($noweUrl) ?>" class="gtfs-trip-row" data-cat="<?= htmlspecialchars($row['cat']) ?>" data-line="<?= htmlspecialchars($row['line']) ?>">
                     <span class="gtfs-trip-top">
                         <?= htmlspecialchars($number) ?>
+                        <?php if ($row['line'] !== ''): ?><span class="gtfs-trip-line"><?= htmlspecialchars($row['line']) ?></span><?php endif; ?>
                         <span class="gtfs-trip-sjyid">(<?= htmlspecialchars($row['sjyid']) ?>)</span>
                     </span>
                     <span class="gtfs-trip-bottom">
@@ -280,6 +337,54 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
                 }
             }
         });
+
+        (function initTripFilter() {
+            const filter = document.getElementById('gtfs-filter');
+            if (!filter) return;
+            const rows = Array.from(document.querySelectorAll('.gtfs-trips .gtfs-trip-row[data-cat]'));
+            const chips = Array.from(filter.querySelectorAll('.gtfs-chip'));
+            const lineSelect = document.getElementById('gtfs-line-filter');
+            const counter = document.getElementById('gtfs-result-count');
+            let activeCat = '';
+
+            function fillLines() {
+                const lines = new Set();
+                rows.forEach(row => {
+                    if ((!activeCat || row.dataset.cat === activeCat) && row.dataset.line) lines.add(row.dataset.line);
+                });
+                const sorted = Array.from(lines).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+                lineSelect.innerHTML = '';
+                lineSelect.add(new Option('Alle Linien', ''));
+                sorted.forEach(line => lineSelect.add(new Option(line, line)));
+                lineSelect.hidden = sorted.length < 2;
+            }
+
+            function applyFilter() {
+                const line = lineSelect.value;
+                let visible = 0;
+                rows.forEach(row => {
+                    const show = (!activeCat || row.dataset.cat === activeCat) && (!line || row.dataset.line === line);
+                    row.hidden = !show;
+                    if (show) {
+                        visible++;
+                        row.classList.toggle('row-even', visible % 2 === 0);
+                        row.classList.toggle('row-odd', visible % 2 === 1);
+                    }
+                });
+                counter.textContent = visible;
+            }
+
+            chips.forEach(chip => chip.addEventListener('click', () => {
+                activeCat = chip.dataset.cat;
+                chips.forEach(c => c.classList.toggle('active', c === chip));
+                fillLines();
+                applyFilter();
+            }));
+            lineSelect.addEventListener('change', applyFilter);
+
+            fillLines();
+            applyFilter();
+        })();
 
         function updateClock() {
             const clock = document.getElementById('live-clock');
