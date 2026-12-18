@@ -5,6 +5,7 @@ import { formatCountdown, isCountdownDefault, withCountdownParam, bindTimeToggle
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { showVerkehrstage } from '../shared/verkehrstage.js';
 import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
+import { FORMATION_EVU_NAMES, evuFromCode, codeFromEvu } from '../shared/formation-operators.js';
 
 let tripRefreshTimer = null;
 let markerRefreshTimer = null;
@@ -33,6 +34,25 @@ function updateClock() {
     if (!el) return;
     const now = new Date();
     el.textContent = now.toLocaleTimeString('de-CH');
+}
+
+// Parent-EVN per Tipp in die Zwischenablage, damit sie in der Fahrzeugsuche eingefügt werden kann.
+async function copyText(element) {
+    const value = element.dataset.copy;
+    try {
+        await navigator.clipboard.writeText(value);
+    } catch {
+        const area = document.createElement('textarea');
+        area.value = value;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); } catch { /* nichts zu tun */ }
+        area.remove();
+    }
+    element.textContent = 'Kopiert';
+    window.setTimeout(() => { element.textContent = value; }, 1200);
 }
 
 function closeModal() {
@@ -76,6 +96,10 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeModal();
     });
+    document.addEventListener('click', (event) => {
+        const target = event.target.closest('.copy-evn');
+        if (target) copyText(target);
+    });
 
     const trainInput = document.getElementById('trainNumber');
     const evuSelect = document.getElementById('evu');
@@ -90,6 +114,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Dropdown mit bekannten EVU, "Andere…" schaltet das Freitextfeld frei
     const evuDropdown = document.getElementById('evu-select');
+    // Die Auswahl kommt aus der zentralen Betreiberliste (shared/formation-operators.js)
+    if (evuDropdown) {
+        const other = evuDropdown.querySelector('option[value="__other"]');
+        for (const name of FORMATION_EVU_NAMES) {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            evuDropdown.insertBefore(option, other);
+        }
+    }
     const syncEvuInput = () => {
         const other = evuDropdown.value === '__other';
         evuSelect.hidden = !other;
@@ -175,7 +209,7 @@ async function fetchFormation() {
 
     resultDiv.innerHTML = `<div class="info-message">⏳ Lade Formation...</div>`;
 
-    const operators = evu ? [evu] : ['SBBP', 'SOB', 'BLSP', 'TPF', 'RhB', 'THURBO', 'TRN', 'ZB', 'MBC', 'OeBB', 'VDBB'];
+    const operators = evu ? [evu] : FORMATION_EVU_NAMES;
     let foundData = null;
     let successfulEvu = '';
     let rateLimitHit = false;
@@ -390,13 +424,13 @@ function startTripRefresh() {
     stopMarkerRefresh();
     if (!window.formationData?.trip) return;
     tripRefreshTimer = window.setInterval(refreshTrip, 15000);
-    markerRefreshTimer = window.setInterval(updateVehicleMarker, 10000);
+    markerRefreshTimer = window.setInterval(() => sharedStopChain.updateVehicleMarker(window.formationData), 10000);
     if (tripListenersBound) return;
     tripListenersBound = true;
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             refreshTrip();
-            updateVehicleMarker();
+            sharedStopChain.updateVehicleMarker(window.formationData);
         }
     });
     window.addEventListener('resize', () => {
@@ -467,19 +501,6 @@ function createMasterRows(trip, stops) {
     return rows;
 }
 
-// Mapping der TOCodes auf die entsprechenden EVU-Kürzel
-const TO_CODE_EVU = {
-    '33': 'BLSP',
-    '11': 'SBBP',
-    '82': 'SOB',
-    '86': 'zb',
-    '53': 'TPF',
-    '72': 'RhB',
-    '65': 'THURBO',
-    '43': 'CJ',
-    '73': 'TRN',
-};
-
 function updateRelatedJourneys(relationships) {
 
     const currentJourneyId = window.formationData?.journeyMeta?.SJYID || window.formationData?.journeyMeta?.sjyid;
@@ -528,7 +549,7 @@ function updateRelatedJourneys(relationships) {
             link.className = 'related-journey-value';
             link.innerHTML = `${trainNumber}${operationDateLabel(operationDate)}`;
             let url = `./?train=${encodeURIComponent(trainNumber)}`;
-            if (TO_CODE_EVU[toCode]) url += `&evu=${encodeURIComponent(TO_CODE_EVU[toCode])}`;
+            if (evuFromCode(toCode)) url += `&evu=${encodeURIComponent(evuFromCode(toCode))}`;
             if (operationDate) url += `&date=${encodeURIComponent(operationDate)}`;
             link.href = withCountdownParam(url);
             return link;
@@ -778,8 +799,7 @@ function createUnitSearch({ evn, uic, time, direction, evu, date, currentTrain }
     const scanned = new Set([stopKey(uic)]);
     const checked = new Set([String(currentTrain)]);
     // Ein Zugteil bleibt im selben EVU. Züge anderer EVU werden gar nicht erst abgefragt.
-    const expectedCode = Object.entries(TO_CODE_EVU)
-        .find(([, name]) => name.toLowerCase() === String(evu).toLowerCase())?.[0];
+    const expectedCode = codeFromEvu(evu);
     const sameOperator = (event) => {
         const code = String(event.operator || '').replace(/\D/g, '');
         return !expectedCode || !code || code === expectedCode;
@@ -1062,89 +1082,6 @@ function stopLabel(uic, name) {
     return tripStop?.name || mappedName || `UIC ${uic || '-'}`;
 }
 
-function timeRow(value, estimated, delay, kind) {
-    const target = estimated || value || '';
-    const countdownDefault = isCountdownDefault() && target;
-    const time = countdownDefault ? formatCountdown(target) : (fmtTime(value) || '--:--');
-    const badge = delayLabel(delay);
-    const badgeHtml = countdownDefault
-        ? badge.replace('class="delay-badge"', 'class="delay-badge" style="display:none"')
-        : badge;
-    return `<div class="time-row" data-tt="${value || ''}" data-est="${estimated || ''}" data-delay="${delay || 0}">
-        <span class="ps-time ps-time--${kind}" data-clock="${fmtTime(value) || '--:--'}"${countdownDefault ? ` data-cd-target="${target}"` : ''}>${time}</span><span class="delay-slot">${badgeHtml}</span>
-    </div>`;
-}
-
-function renderStopChain() {
-    const { stops, rows } = window.formationData;
-    const chain = document.getElementById('stopChain');
-    let previousDay = null;
-    chain.innerHTML = rows.map((row, idx) => {
-        const fIdx = row.fIdx;
-        const stop = fIdx === undefined ? row : stops[fIdx];
-        const isFirst = idx === 0;
-        const isLast = idx === rows.length - 1;
-        const arrival = row.arrival?.timetabled || stop.arrivalTime;
-        const departure = row.departure?.timetabled || stop.departureTime;
-        const cancelled = row.cancelled === true;
-        const rowTime = arrival || departure;
-        const day = rowTime ? rowTime.slice(0, 10) : null;
-        let daySeparator = '';
-        if (day && day !== previousDay && previousDay !== null) {
-            const date = new Date(`${day}T12:00:00`);
-            daySeparator = `<div class="day-separator">${date.toLocaleDateString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>`;
-        }
-        if (day) previousDay = day;
-        const times = isFirst
-            ? timeRow(departure, row.departure?.estimated, cancelled ? null : row.departure?.delaySec, 'dep')
-            : isLast
-                ? timeRow(arrival, row.arrival?.estimated, cancelled ? null : row.arrival?.delaySec, 'arr')
-                : `${timeRow(arrival, row.arrival?.estimated, cancelled ? null : row.arrival?.delaySec, 'arr')}${timeRow(departure, row.departure?.estimated, cancelled ? null : row.departure?.delaySec, 'dep')}`;
-        const quay = fIdx !== undefined ? stops[fIdx].track : row.quay;
-        const quayHtml = sharedStopChain.quayMarkup({ ...row, quay });
-        const link = withCountdownParam(`https://nowe.stellwerksim.ch/?stop=${encodeURIComponent(row.stopPointRef || row.name)}&date=${encodeURIComponent(document.getElementById('date').value)}${arrival ? `&time=${encodeURIComponent(formatTime(arrival))}` : ''}`);
-        const unplanned = row.unplannedStop === true;
-        const service = row.serviceStop === true;
-        const stopClasses = [unplanned ? 'stop-unplanned' : '', cancelled ? 'stop-cancelled' : '', service ? 'service-name' : ''].filter(Boolean).join(' ');
-        const rowBody = `<span class="chain-stop-text"><a class="${stopClasses}" href="${link}">${stopLabel(stop.uic, row.name)}</a>${cancelled ? '<small class="stop-cancelled">Halt entfällt</small>' : ''}${accessIcon(row.accessibility)}${row.requestStop ? '<span class="request-stop-badge">HaV</span>' : ''}</span><span class="chain-quay">${quayHtml}</span>`;
-        const stopClass = [isFirst ? 'formation-stop--first' : '', isLast ? 'formation-stop--last' : '', service ? 'is-service' : ''].filter(Boolean).join(' ');
-        return `${daySeparator}
-            <section class="formation-stop ${stopClass}" data-stop-index="${fIdx ?? ''}" data-row-index="${idx}" data-trip-index="${row.tripIndex ?? ''}">
-                <button class="formation-stop-row ${cancelled ? 'stop-cancelled' : ''}" type="button" data-formation-index="${fIdx ?? ''}" ${fIdx === undefined ? 'disabled' : ''}>
-                    <span class="chain-times">${times}</span>
-                    <span class="chain-marker"><span class="chain-dot"></span></span>
-                    ${rowBody}
-                    ${fIdx === undefined ? '<span></span>' : '<span class="stop-arrow" aria-hidden="true">›</span>'}
-                </button>
-                ${fIdx === undefined ? '' : `<div class="formation-panel" id="formation-panel-${fIdx}"></div>`}
-            </section>`;
-    }).join('');
-
-    chain.querySelectorAll('.formation-stop-row:not([disabled])').forEach((row) => {
-        row.addEventListener('click', (event) => {
-            if (event.target.closest('a')) return;
-            toggleStop(Number(row.dataset.formationIndex));
-        });
-    });
-
-    const now = Date.now();
-    let openIndex = rows.findIndex((row, rowIndex) => row.fIdx !== undefined && (() => {
-        const stop = stops[row.fIdx];
-        const time = rowIndex === rows.length - 1 ? row.arrival?.timetabled || stop.arrivalTime : row.departure?.timetabled || stop.departureTime;
-        return time && new Date(time).getTime() >= now;
-    })());
-    toggleStop(openIndex >= 0 ? rows[openIndex].fIdx : (rows.find(row => row.fIdx !== undefined)?.fIdx ?? -1));
-    setupTimeRows();
-    updateVehicleMarker();
-}
-
-function setupTimeRows() {
-    document.querySelectorAll('.time-row').forEach((row) => {
-        bindTimeToggle(row, row.querySelector('.ps-time'), row.querySelector('.delay-badge'));
-    });
-    startCountdownTicker();
-}
-
 function toggleStop(stopIdx) {
     const openStop = document.querySelector('.formation-stop.is-open')?.dataset.stopIndex;
     if (String(stopIdx) === openStop) stopIdx = -1;
@@ -1160,46 +1097,7 @@ function toggleStop(stopIdx) {
             panel.innerHTML = '';
         }
     });
-    updateVehicleMarker();
-}
-
-function updateVehicleMarker() {
-    const chain = document.getElementById('stopChain');
-    const trip = window.formationData?.trip;
-    if (!chain || !trip?.stops?.length || typeof window.calculateVehiclePosition !== 'function') return;
-
-    let marker = chain.querySelector('.vehicle-position-marker');
-    if (!marker) {
-        marker = document.createElement('span');
-        marker.className = 'vehicle-position-marker';
-        marker.title = 'Aktuelle Zugposition';
-        chain.appendChild(marker);
-    }
-
-    const position = window.calculateVehiclePosition(trip.stops, new Date(), trip);
-    if (!position) {
-        marker.hidden = true;
-        return;
-    }
-
-    const rows = [...chain.querySelectorAll('.formation-stop')];
-    const currentRow = rows.find((row) => Number(row.dataset.tripIndex) === position.stopIndex);
-    if (!currentRow) {
-        marker.hidden = true;
-        return;
-    }
-    const nextRow = position.nextStopIndex === undefined
-        ? currentRow
-        : rows.find((row) => Number(row.dataset.tripIndex) === position.nextStopIndex) || currentRow;
-    const chainRect = chain.getBoundingClientRect();
-    const currentDot = currentRow.querySelector('.chain-dot').getBoundingClientRect();
-    const nextDot = nextRow.querySelector('.chain-dot').getBoundingClientRect();
-    const progress = position.progress || 0;
-    const currentY = currentDot.top + currentDot.height / 2 - chainRect.top;
-    const nextY = nextDot.top + nextDot.height / 2 - chainRect.top;
-    marker.style.top = `${currentY + (nextY - currentY) * progress}px`;
-    marker.style.left = `${currentDot.left + currentDot.width / 2 - chainRect.left}px`;
-    marker.hidden = false;
+    sharedStopChain.updateVehicleMarker(window.formationData);
 }
 
 function renderFormationStrip(stopIdx) {
@@ -1421,8 +1319,8 @@ function showDetails(vehicle, stop) {
                 <div class="detail-row"><span class="detail-label">Wagennummer:</span> <span class="detail-value">${vehicle.number || '-'}</span></div>
                 <div class="detail-row"><span class="detail-label">Physische Position:</span> <span class="detail-value">${vehicle.position || '-'}</span></div>
                 <div class="detail-row"><span class="detail-label">Tech. Wagennr.:</span> <span class="detail-value">${vehicle.vehicleIdentifier?.vehicleNumber || '-'}</span></div>
-                <div class="detail-row"><span class="detail-label">EVN:</span> <span class="detail-value detail-value--small">${vehicle.vehicleIdentifier?.evn || '-'}</span></div>
-                ${vehicle.vehicleIdentifier?.parentEvn ? `<div class="detail-row"><span class="detail-label">Parent-EVN:</span> <span class="detail-value detail-value--small">${vehicle.vehicleIdentifier.parentEvn}</span></div>` : ''}
+                <div class="detail-row"><span class="detail-label">EVN:</span> <span class="detail-value detail-value--small${vehicle.vehicleIdentifier?.evn ? ' copy-evn' : ''}"${vehicle.vehicleIdentifier?.evn ? ` role="button" tabindex="0" data-copy="${vehicle.vehicleIdentifier.evn}" title="Zum Kopieren tippen"` : ''}>${vehicle.vehicleIdentifier?.evn || '-'}</span></div>
+                ${vehicle.vehicleIdentifier?.parentEvn ? `<div class="detail-row"><span class="detail-label">Parent-EVN:</span> <span class="detail-value detail-value--small copy-evn" role="button" tabindex="0" data-copy="${vehicle.vehicleIdentifier.parentEvn}" title="Zum Kopieren tippen">${vehicle.vehicleIdentifier.parentEvn}</span></div>` : ''}
                 <div class="detail-row"><span class="detail-label">Velohaken:</span> <span class="detail-value">${props.numberBikeHooks || 0}</span></div>
                 <div class="detail-row"><span class="detail-label">Verkehrt ab/bis:</span> <span class="detail-value">${vehicleRange(vehicle).from?.name || '-'} / ${vehicleRange(vehicle).to?.name || '-'}</span></div>
                 ${props.vehicleWillBePutAway === true ? `<div class="detail-row"><span class="detail-label">Wird abgestellt in:</span> <span class="detail-value">${stopLabel(props.toStop?.uic, props.toStop?.name)}</span></div>` : ''}
