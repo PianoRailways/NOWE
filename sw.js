@@ -35,15 +35,16 @@ self.addEventListener('fetch', event => {
     const request = event.request;
     const url = new URL(request.url);
     if (!isCacheable(request, url)) return;
+    const cacheKey = request.mode === 'navigate' ? new Request(url.origin + url.pathname) : request;
     event.respondWith(
         fetch(request)
             .then(response => {
                 if (response.ok && response.type === 'basic') {
                     const copy = response.clone();
-                    caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+                    caches.open(CACHE_NAME).then(cache => cache.put(cacheKey, copy));
                 }
                 return response;
             })
-            .catch(() => caches.match(request))
+            .catch(() => caches.match(cacheKey))
     );
 });
