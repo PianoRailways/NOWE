@@ -86,7 +86,7 @@ export function renderStopChain(state, { expandable = false, stopLabel = stopNam
         const classes = [row.unplannedStop ? 'stop-unplanned' : '', row.cancelled ? 'stop-cancelled' : '', service ? 'service-name' : ''].filter(Boolean).join(' ');
         const formationHint = noFormation ? '<small class="no-formation-hint">Keine Formation (Halt entfällt?)</small>' : '';
         const canExpand = expandable && !noFormation && row.fIdx !== undefined;
-        return `${daySeparator}<section class="formation-stop ${isFirst ? 'formation-stop--first' : ''} ${isLast ? 'formation-stop--last' : ''} ${service ? 'is-service' : ''}" data-stop-index="${row.fIdx ?? ''}" data-trip-index="${row.tripIndex ?? index}" data-row-index="${index}">
+        return `${daySeparator}<section class="formation-stop ${isFirst ? 'formation-stop--first' : ''} ${isLast ? 'formation-stop--last' : ''} ${service ? 'is-service' : ''} ${canExpand ? 'is-expandable' : ''}" data-stop-index="${row.fIdx ?? ''}" data-trip-index="${row.tripIndex ?? index}" data-row-index="${index}">
             <${canExpand ? 'button' : 'div'} class="formation-stop-row ${row.cancelled ? 'stop-cancelled' : ''}" type="${canExpand ? 'button' : ''}" data-formation-index="${row.fIdx ?? ''}" ${canExpand ? '' : 'disabled'}>
                 <span class="chain-times">${times}</span>
                 <span class="chain-marker"><span class="chain-dot"></span></span>
@@ -149,12 +149,22 @@ export function updateTripRows(state, trip) {
     updateVehicleMarker(state);
 }
 
+// Halte, die der Zug schon verlassen hat, werden gedimmt.
+function markPastStops(chain, position) {
+    const lastPast = !position ? -1 : position.nextStopIndex !== undefined ? position.stopIndex : position.stopIndex - 1;
+    chain.querySelectorAll('.formation-stop').forEach((row) => {
+        const index = Number(row.dataset.tripIndex);
+        row.classList.toggle('is-past', row.dataset.tripIndex !== '' && index <= lastPast);
+    });
+}
+
 export function updateVehicleMarker(state) {
     const chain = document.getElementById('stopChain');
     const trip = state.trip;
     if (!chain || !trip?.stops?.length || typeof window.calculateVehiclePosition !== 'function') return;
     const position = window.calculateVehiclePosition(trip.stops, new Date(), trip);
     let marker = chain.querySelector('.vehicle-position-marker');
+    markPastStops(chain, position);
     if (!position) {
         marker?.setAttribute('hidden', '');
         return;

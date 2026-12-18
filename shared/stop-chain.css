@@ -1,0 +1,168 @@
+/* Perlschnur: gemeinsames Layout für Abfahrten, Ankünfte, Trip und Formation.
+   Spalten: Zeiten | Linie mit Punkt | Haltename | Gleis | Pfeil.
+   Punkt, erste Zeitzeile, Haltename und Gleis liegen auf derselben Höhe (--chain-line). */
+
+.stop-chain {
+    --chain-line: 22px;
+    --chain-pad: 8px;
+    --chain-dot: 12px;
+    --chain-bg: var(--board-bg);
+    position: relative;
+    background: var(--board-bg);
+}
+
+.day-separator { padding: 5px 14px; color: var(--text-dim); background: var(--board-head); font-size: .72rem; letter-spacing: .04em; }
+
+.formation-stop.is-expandable { border-bottom: 1px solid var(--border); }
+
+.formation-stop-row {
+    display: grid;
+    grid-template-columns: 106px 24px minmax(0, 1fr) auto auto;
+    align-items: stretch;
+    width: 100%;
+    min-height: 46px;
+    padding: 0 8px 0 4px;
+    font: inherit;
+    color: var(--text-main);
+    background: none;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+}
+.formation-stop-row:disabled { color: var(--text-main); cursor: default; }
+.formation-stop-row:active { background: var(--board-row); }
+
+/* Zeiten */
+.chain-times { display: flex; flex-direction: column; min-width: 0; padding: var(--chain-pad) 8px var(--chain-pad) 0; text-align: right; }
+.time-row { display: flex; justify-content: flex-end; align-items: center; gap: 4px; height: var(--chain-line); white-space: nowrap; cursor: pointer; }
+.ps-time { width: 5em; white-space: nowrap; font: .72rem monospace; color: var(--text-main); text-align: right; }
+.ps-time--arr { color: var(--text-via); }
+.ps-time--dep { font-weight: 600; }
+.delay-slot { display: inline-block; min-width: 3.6em; font-size: .62rem; text-align: left; }
+.delay-badge { min-width: 3.2em; color: var(--sbb-red); font-size: .62rem; text-align: left; }
+.delay-badge--early { color: #4fc3f7; }
+.delay-badge--minor { color: #43a047; }
+
+/* Linie und Punkt: alle Punkte gleich gross, erster Halt ohne Linie oben, letzter ohne Linie unten */
+.chain-marker { position: relative; }
+.chain-marker::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--text-dim);
+}
+.formation-stop--first .chain-marker::before { top: calc(var(--chain-pad) + var(--chain-line) / 2); }
+.formation-stop--last .chain-marker::before { bottom: calc(100% - var(--chain-pad) - var(--chain-line) / 2); }
+.chain-dot {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--chain-pad) + var(--chain-line) / 2);
+    z-index: 1;
+    box-sizing: border-box;
+    width: var(--chain-dot);
+    height: var(--chain-dot);
+    margin: calc(var(--chain-dot) / -2) 0 0 calc(var(--chain-dot) / -2);
+    border: 2px solid var(--sbb-orange);
+    border-radius: 50%;
+    background: var(--chain-bg);
+}
+.formation-stop.is-service .chain-dot { border-color: var(--text-dim); }
+.formation-stop.is-live .chain-dot { border-color: var(--live-red, var(--sbb-red)); background: var(--live-red, var(--sbb-red)); }
+.formation-stop-row.stop-cancelled .chain-dot { border-style: dashed; }
+
+/* Vergangene Halte gedimmt */
+.formation-stop.is-past .formation-stop-row { opacity: .5; }
+
+/* Haltename */
+.chain-stop-text { min-width: 0; padding: var(--chain-pad) 0 var(--chain-pad) 6px; line-height: var(--chain-line); font-weight: 400; }
+.chain-stop-text a, .chain-stop-text .stop-name { color: inherit; text-decoration: none; }
+.formation-stop.is-current .stop-name { font-weight: 700; }
+.chain-stop-text small { display: block; margin-top: -2px; padding-bottom: 2px; line-height: 1.3; color: var(--text-dim); }
+.no-formation-hint { font-size: .72rem; }
+.access-icon { margin-left: 5px; font-size: .85em; }
+
+.service-name { background: #000; color: #fff; padding: 1px 6px; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.stop-unplanned, .chain-stop-text a.stop-unplanned, .chain-stop-text .stop-unplanned { color: var(--sbb-red); }
+.stop-cancelled { text-decoration: line-through; }
+.chain-stop-text small.stop-cancelled, .chain-stop-text a.stop-cancelled { color: var(--sbb-red); }
+.formation-stop-row.stop-cancelled { opacity: .55; text-decoration: line-through; }
+.formation-stop-row.stop-cancelled small.stop-cancelled { text-decoration: none; }
+
+/* Badges hinter dem Haltenamen */
+.badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 3px;
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: .03em;
+    vertical-align: middle;
+    text-decoration: none;
+}
+.badge--cancelled { background: var(--sbb-red); color: #fff; }
+.badge--service { background: #000; color: #aaa; }
+.badge--restrict { padding: 0; color: var(--text-dim); }
+
+/* Gleis rechtsbündig, auf Höhe der ersten Zeile */
+.chain-quay {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    height: calc(var(--chain-line) + 2 * var(--chain-pad));
+    padding-left: 8px;
+    font-size: .85rem;
+    white-space: nowrap;
+    color: var(--text-main);
+}
+.chain-quay:empty { padding-left: 0; }
+.quay-label { color: var(--text-dim); font-size: .8em; }
+.planned-quay { font-size: .7rem; color: var(--text-dim); text-decoration: line-through; }
+.estimated-quay { padding: 1px 6px; border-radius: 2px; background: var(--plat-change); color: #000; font-weight: 700; }
+
+.stop-arrow {
+    display: flex;
+    align-items: center;
+    height: calc(var(--chain-line) + 2 * var(--chain-pad));
+    padding-left: 6px;
+    color: var(--text-via);
+    font-size: 1.5rem;
+    transition: transform .15s;
+}
+.formation-stop.is-open .stop-arrow { transform: rotate(90deg); }
+
+/* Zugposition: einfacher roter Punkt */
+.vehicle-position-marker {
+    position: absolute;
+    width: var(--chain-dot);
+    height: var(--chain-dot);
+    border-radius: 50%;
+    background: var(--live-red, var(--sbb-red));
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    pointer-events: none;
+}
+.vehicle-position-marker[hidden] { display: none; }
+
+/* Abfahrts- und Ankunftstafel: Perlschnur in der aufgeklappten Zeile */
+.stop-chain--board { --chain-bg: var(--chain-row-bg, var(--board-alt)); padding: 4px 0; background: none; }
+.stop-chain--board .formation-stop-row,
+.stop-chain--board .time-row { cursor: default; }
+.stop-chain--board .formation-stop.chain-clickable .formation-stop-row { cursor: pointer; }
+.chain-between {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + var(--chain-pad) + var(--chain-line) / 2);
+    z-index: 2;
+    width: var(--chain-dot);
+    height: var(--chain-dot);
+    margin: calc(var(--chain-dot) / -2) 0 0 calc(var(--chain-dot) / -2);
+    border-radius: 50%;
+    background: var(--live-red, var(--sbb-red));
+}
