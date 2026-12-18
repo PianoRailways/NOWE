@@ -481,3 +481,4 @@ input::focus {
     #modal-overlay { align-items: flex-end; padding: 0; }
     #modal-close { min-width: 40px; min-height: 40px; padding: 8px; }
 }
+.copy-evn { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
