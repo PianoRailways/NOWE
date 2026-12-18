@@ -418,7 +418,7 @@ input::focus {
 .sector-group::before, .sector-group::after { content: ''; height: 1px; background: var(--text-dim); flex: 1; }
 .sector-group b { padding: 0 5px; font-size: .68rem; font-weight: 500; white-space: nowrap; }
 .goal-bar { padding: 2px 0 6px; }
-.goal-group { grid-column: span 1; overflow: hidden; border-top: 2px solid var(--text-dim); border-left: 1px solid var(--text-dim); padding-top: 3px; color: var(--text-via); font-size: .66rem; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.goal-group { grid-column: span 1; grid-row: 1; overflow: hidden; border-top: 2px solid var(--text-dim); border-left: 1px solid var(--text-dim); padding-top: 3px; color: var(--text-via); font-size: .66rem; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
 .formation-direction { padding: 4px 14px 8px; color: var(--text-via); font-size: .78rem; }
 .formation-direction--right { text-align: right; }
 .formation-direction--left { text-align: left; }
