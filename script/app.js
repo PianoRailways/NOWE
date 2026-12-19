@@ -2,6 +2,7 @@ import { fetchDepartures, searchStops, searchStopsNearLocation } from './api-cli
 import { initDidokSources, resolveAbbreviation, resolveAbbreviations, findAbbreviationByName, findAbbreviationsByName } from './didok-sources.js';
 import { formatCountdown, parseCountdownTime, formatZurichDateTime, isCountdownDefault, withCountdownParam, bindTimeToggle, startCountdownTicker } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
+import { windowFirst, nextWindowStart, loadEarlierWindow, scrollToAnchor } from '../shared/board-paging.js';
 import { renderBoardChain } from '../shared/chain-board.js';
 import { getLineType } from '../shared/line-type.js';
 import { hasFormationSupport as hasOperatorFormation, evuFromOperatorRef } from '../shared/formation-operators.js';
@@ -155,6 +156,8 @@ let QUERY_DATE   = urlParams.get('date')   ?? '';
 let QUERY_TIME   = urlParams.get('time')   ?? '';
 let ACTIVE_CAT = new Set(['all']); 
 let ALL_DEPS     = [];
+let WINDOW_RESULTS = []; // Ergebnisse pro Station, Grundlage für Früher/Später
+let pagingBusy   = false;
 let searchDebounce = null;
 let VIA_VISIBLE  = localStorage.getItem('via_visible') !== 'false'; // Standardmäßig sichtbar
 
@@ -288,7 +291,7 @@ function getDepartureSortTime(departure) {
 
 // ─── Board laden ──────────────────────────────────────────────────────────────
 
-async function loadBoard(stopId = STOP_ID, date = QUERY_DATE, time = QUERY_TIME) {
+async function loadBoard(stopId = STOP_ID, date = QUERY_DATE, time = QUERY_TIME, opts = {}) {
     if (!stopId) return;
     let idsToFetch = [stopId];
     
@@ -333,17 +336,36 @@ async function loadBoard(stopId = STOP_ID, date = QUERY_DATE, time = QUERY_TIME)
     
     try {
         showStatus('Lade kombinierte Fahrplandaten…', 'info');
-        const isoTime = buildISO(date, time);
-        const requests = idsToFetch.map(id => fetchDepartures(id, isoTime));
-        const results = await Promise.all(requests);
+        const fetchWindow = (d, t) => Promise.all(idsToFetch.map(id => fetchDepartures(id, buildISO(d, t))));
+        let results;
+        let anchorMs = null;
+        if (opts.earlierThan) {
+            // Früher: Fenster direkt vor dem bisherigen laden, ohne Lücke
+            anchorMs = windowFirst(opts.earlierThan);
+            const earlier = await loadEarlierWindow({
+                oldResults: opts.earlierThan,
+                fetchWindow: start => {
+                    const f = formatZurichDateTime(start);
+                    return fetchWindow(f.date, f.time);
+                }
+            });
+            results = earlier.results;
+            applyQueryDateTime(earlier.start);
+        } else {
+            results = await fetchWindow(date, time);
+        }
+        WINDOW_RESULTS = results;
         ALL_DEPS = results.flat();
         
         ALL_DEPS.sort((a, b) => getDepartureSortTime(a) - getDepartureSortTime(b));
         renderBoard(ALL_DEPS);
  
-        const boardTitle = document.getElementById('status-message');
-        if (boardTitle) {
-            boardTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // Nach Früher bleibt die Ansicht bei der bisher obersten Fahrt, sonst Tafelanfang
+        if (!scrollToAnchor(anchorMs)) {
+            const boardTitle = document.getElementById('status-message');
+            if (boardTitle) {
+                boardTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         }
         
         const timestamp = new Date().toLocaleTimeString('de-CH');
@@ -354,9 +376,11 @@ async function loadBoard(stopId = STOP_ID, date = QUERY_DATE, time = QUERY_TIME)
 }
 
 // Hilfsfunktion
-function updateBoardControls(hasBoard) {
-    document.getElementById('departure-time-controls')?.classList.toggle('hidden', !hasBoard);
-    document.getElementById('departure-time-controls-next')?.classList.toggle('hidden', !hasBoard);
+function updateBoardControls(hasBoard, hasStop = false) {
+    // Früher/Später bleiben auch bei leerem Filter oder leerem Fenster sichtbar
+    const showTime = hasBoard || hasStop;
+    document.getElementById('departure-time-controls')?.classList.toggle('hidden', !showTime);
+    document.getElementById('departure-time-controls-next')?.classList.toggle('hidden', !showTime);
     document.getElementById('gtfs-search-control')?.classList.toggle('hidden', hasBoard);
 }
 
@@ -393,7 +417,7 @@ function renderBoard(departures) {
     
     const board = DOM.board();
     if (!board) return;
-    updateBoardControls(visible.length > 0);
+    updateBoardControls(visible.length > 0, Boolean(STOP_ID));
 
     if (visible.length === 0) {
         board.innerHTML = '<p class="empty">Keine Abfahrten für diesen Filter gefunden.</p>';
@@ -1139,7 +1163,7 @@ function offsetTime(minutes) {
     setQueryDateTime(target);
 }
 
-function setQueryDateTime(dateObj) {
+function applyQueryDateTime(dateObj) {
     const formatted = formatZurichDateTime(dateObj);
     QUERY_DATE = formatted.date;
     QUERY_TIME = formatted.time;
@@ -1148,37 +1172,32 @@ function setQueryDateTime(dateObj) {
     const ti = DOM.timeInput();
     if (ti) ti.value = QUERY_TIME;
     updateUrlParams();
+}
+
+function setQueryDateTime(dateObj) {
+    applyQueryDateTime(dateObj);
     stopAutoRefresh();
-    loadBoard();
+    return loadBoard();
 }
 
-function visibleDepartureTimes() {
-    return [...document.querySelectorAll('.dep-row:not(.filtered-dest)')]
-        .map(row => {
-            const timeCell = row.querySelector('.col-time');
-            const iso = isCountdownDefault() ? timeCell?.dataset.est : timeCell?.dataset.tt;
-            return parseCountdownTime(iso);
-        })
-        .filter(Boolean)
-        .sort((a, b) => a - b);
-}
-
-function navigateByVisibleDepartures(direction) {
-    const times = visibleDepartureTimes();
-    if (times.length === 0) {
-        offsetTime(direction * 20);
-        return;
+// Früher/Später arbeiten mit dem geladenen Fenster (shared/board-paging.js),
+// nicht mit den sichtbaren Zeilen. Filter ändern das Paging also nicht.
+async function navigateByVisibleDepartures(direction) {
+    if (pagingBusy) return;
+    pagingBusy = true;
+    try {
+        const next = direction > 0 ? nextWindowStart(WINDOW_RESULTS) : null;
+        if (direction > 0 && next) {
+            await setQueryDateTime(next);
+        } else if (direction < 0 && windowFirst(WINDOW_RESULTS) !== null) {
+            stopAutoRefresh();
+            await loadBoard(STOP_ID, QUERY_DATE, QUERY_TIME, { earlierThan: WINDOW_RESULTS });
+        } else {
+            offsetTime(direction * 20); // leeres Fenster: feste 20 Minuten
+        }
+    } finally {
+        pagingBusy = false;
     }
-
-    const first = times[0];
-    const last = times[times.length - 1];
-    if (direction > 0) {
-        setQueryDateTime(new Date(last.getTime() + 60000));
-        return;
-    }
-
-    const spanMinutes = Math.min(180, Math.max(20, Math.round((last - first) / 60000)));
-    setQueryDateTime(new Date(first.getTime() - spanMinutes * 60000));
 }
 
 document.addEventListener('DOMContentLoaded', () => {
