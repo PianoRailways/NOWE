@@ -128,7 +128,7 @@ function matchesTextFilter(row) {
     const query = normalizeFilter(state.filter);
     if (!query) return true;
     const { category, line, label } = badgeData(row);
-    return [row.number, line, label, category, row.destination, row.operator, row.agencyId]
+    return [row.number, line, label, category, row.destination, row.operator, row.operatorName, row.agencyId, row.operatorRef]
         .some((value) => normalizeFilter(value).includes(query));
 }
 
@@ -457,7 +457,9 @@ function renderCompare() {
     };
     const body = shown.map(({ x, y, kinds }) => {
         const r = x || y;
-        return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
+        const operatorNames = [...new Set([x?.operator, y?.operator].filter(Boolean))].join(' · ');
+        const operatorRefs = [...new Set([x?.agencyId, y?.agencyId].filter(Boolean))].join(' · ');
+        return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}" data-operator-name="${esc(operatorNames)}" data-operator-ref="${esc(operatorRefs)}">
             <td class="fp-line">${linkedBadge(r)}<small>${kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number)}</small></td>
             <td class="fp-dest">${esc(r.destination)}</td>
             <td class="fp-a">${cell(x, y, 'a')}</td>
