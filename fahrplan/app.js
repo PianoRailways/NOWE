@@ -445,7 +445,8 @@ function renderCompare() {
     const [d1, d2] = cmpDates;
     const kindsOf = (i) => i.kinds;
     const present = Object.keys(CMP_KINDS).filter((k) => cmpItems.some((i) => kindsOf(i).includes(k)));
-    const legend = present.map((k) => `<button type="button" class="fp-leg" data-kind="${k}" aria-pressed="${!cmpHidden.has(k)}"><span class="fp-sw fp-sw-${k}"></span>${CMP_KINDS[k]} (${cmpItems.filter((i) => kindsOf(i).includes(k)).length})</button>`).join('');
+    const resetHidden = cmpHidden.size ? '<button type="button" class="fp-leg" data-clear-hidden>Alle einblenden</button>' : '';
+    const legend = resetHidden + present.map((k) => `<button type="button" class="fp-leg" data-kind="${k}" aria-pressed="${!cmpHidden.has(k)}"><span class="fp-sw fp-sw-${k}"></span>${CMP_KINDS[k]} (${cmpItems.filter((i) => kindsOf(i).includes(k)).length})</button>`).join('');
     const diffOnly = $('fp-diffonly').checked;
     const shown = cmpItems.filter((i) => (!diffOnly || !i.kinds.includes('same')) && i.kinds.some((k) => !cmpHidden.has(k)))
         .filter((i) => matchesTextFilter(i.x || i.y) || matchesTextFilter(i.y));
@@ -580,7 +581,14 @@ $('fp-diffonly').addEventListener('change', () => {
     if (cmp.on) pushState();
 });
 $('fp-view').addEventListener('click', (event) => {
-    const button = event.target.closest('.fp-leg');
+    const resetButton = event.target.closest('[data-clear-hidden]');
+    if (resetButton) {
+        cmpHidden.clear();
+        pushState();
+        renderCompare();
+        return;
+    }
+    const button = event.target.closest('.fp-leg[data-kind]');
     if (!button) return;
     if (!cmpHidden.delete(button.dataset.kind)) cmpHidden.add(button.dataset.kind);
     pushState();
