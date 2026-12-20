@@ -286,6 +286,48 @@ function cmpRows(rows) {
     return out;
 }
 
+// Farben wie bei den Abweichungen: rot = fährt nicht, grün = Zusatzzug, orange = andere Zeit (später), blau = früher, gelb = Gleis
+const CMP_KINDS = {
+    'only-a': 'Nur am ersten Tag',
+    'only-b': 'Nur am zweiten Tag',
+    later: 'Später am zweiten Tag',
+    earlier: 'Früher am zweiten Tag',
+    track: 'Anderes Gleis',
+    same: 'Gleich',
+};
+const cmpHidden = new Set();
+let cmpItems = [];
+let cmpDates = ['', ''];
+
+function renderCompare() {
+    const [d1, d2] = cmpDates;
+    const kindsOf = (i) => i.kinds;
+    const present = Object.keys(CMP_KINDS).filter((k) => cmpItems.some((i) => kindsOf(i).includes(k)));
+    const legend = present.map((k) => `<button type="button" class="fp-leg" data-kind="${k}" aria-pressed="${!cmpHidden.has(k)}"><span class="fp-sw fp-sw-${k}"></span>${CMP_KINDS[k]} (${cmpItems.filter((i) => kindsOf(i).includes(k)).length})</button>`).join('');
+    const diffOnly = $('fp-diffonly').checked;
+    const shown = cmpItems.filter((i) => (!diffOnly || !i.kinds.includes('same')) && i.kinds.some((k) => !cmpHidden.has(k)));
+    const cell = (r, other, side) => {
+        if (!r) return '–';
+        const timeDiff = other && r.time !== other.time;
+        const trackDiff = other && r.track !== other.track;
+        const timeCls = timeDiff ? (side === 'b' ? (r.time > other.time ? 'fp-t-later' : 'fp-t-earlier') : 'fp-t-old') : '';
+        return `<span class="${timeCls}">${esc(r.time)}</span><small>${r.track ? `<span class="${trackDiff ? 'fp-tr-diff' : ''}">Gl. ${esc(r.track)}</span>` : ''}</small>`;
+    };
+    const body = shown.map(({ x, y, kinds }) => {
+        const r = x || y;
+        return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
+            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
+            <td class="fp-dest">${esc(r.destination)}</td>
+            <td class="fp-a">${cell(x, y, 'a')}</td>
+            <td class="fp-b">${cell(y, x, 'b')}</td>
+        </tr>`;
+    }).join('');
+    $('fp-view').innerHTML = `<div class="fp-cmp-sum">${esc(state.station)}: ${esc(fmtDate(d1))} gegen ${esc(fmtDate(d2))}</div>
+        <div class="fp-legend">${legend}</div>
+        <table class="fp-table fp-cmp"><thead><tr><td></td><td></td><td class="fp-a">${esc(fmtDate(d1).slice(0, 5))}</td><td class="fp-b">${esc(fmtDate(d2).slice(0, 5))}</td></tr></thead>
+        <tbody>${body || `<tr><td colspan="4">${note('Keine Unterschiede.')}</td></tr>`}</tbody></table>`;
+}
+
 async function showCompare() {
     const date2 = $('fp-date2').value;
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen.'); return; }
@@ -295,35 +337,21 @@ async function showCompare() {
     const [a, b] = await Promise.all([load({ ...q, date: state.date }), load({ ...q, date: date2 })]);
     const A = cmpRows(a.rows);
     const B = cmpRows(b.rows);
-    const keys = new Set([...A.keys(), ...B.keys()]);
-    const items = [...keys].map((k) => {
+    cmpDates = [state.date, date2];
+    cmpItems = [...new Set([...A.keys(), ...B.keys()])].map((k) => {
         const x = A.get(k);
         const y = B.get(k);
-        const kind = !y ? 'only-a' : !x ? 'only-b' : (x.time !== y.time ? 'time-diff' : x.track !== y.track ? 'track-diff' : 'same');
-        return { x, y, kind, sort: (x || y).time };
+        const kinds = [];
+        if (!y) kinds.push('only-a');
+        else if (!x) kinds.push('only-b');
+        else {
+            if (x.time !== y.time) kinds.push(y.time > x.time ? 'later' : 'earlier');
+            if (x.track !== y.track) kinds.push('track');
+            if (!kinds.length) kinds.push('same');
+        }
+        return { x, y, kinds, sort: (x || y).time };
     }).sort((p, q2) => p.sort.localeCompare(q2.sort));
-    const count = (kind) => items.filter((i) => i.kind === kind).length;
-    const diffOnly = $('fp-diffonly').checked;
-    const shown = diffOnly ? items.filter((i) => i.kind !== 'same') : items;
-    const cell = (r, other, side) => {
-        if (!r) return '–';
-        const trackDiff = other && r.track !== other.track;
-        const timeDiff = other && r.time !== other.time;
-        return `${timeDiff ? `<strong>${esc(r.time)}</strong>` : esc(r.time)}<small>${trackDiff ? `<span class="fp-track-diff">Gl. ${esc(r.track)}</span>` : (r.track ? `Gl. ${esc(r.track)}` : '')}</small>`;
-    };
-    const body = shown.map(({ x, y, kind }) => {
-        const r = x || y;
-        return `<tr class="fp-row fp-${kind}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
-            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
-            <td class="fp-dest">${esc(r.destination)}</td>
-            <td class="fp-a">${cell(x, y)}</td>
-            <td class="fp-b">${cell(y, x)}</td>
-        </tr>`;
-    }).join('');
-    $('fp-view').innerHTML = `<div class="fp-cmp-sum">${esc(state.station)}: ${esc(fmtDate(state.date))} gegen ${esc(fmtDate(date2))}. `
-        + `Nur am ersten Tag: ${count('only-a')}, nur am zweiten: ${count('only-b')}, andere Zeit: ${count('time-diff')}, anderes Gleis: ${count('track-diff')}, gleich: ${count('same')}.</div>
-        <table class="fp-table fp-cmp"><thead><tr><td></td><td></td><td class="fp-a">${esc(fmtDate(state.date).slice(0, 5))}</td><td class="fp-b">${esc(fmtDate(date2).slice(0, 5))}</td></tr></thead>
-        <tbody>${body || `<tr><td colspan="4">${note('Keine Unterschiede.')}</td></tr>`}</tbody></table>`;
+    renderCompare();
 }
 
 function setCompare(on) {
@@ -342,7 +370,13 @@ $('fp-compare').addEventListener('click', () => {
         showCompare().catch(fail);
     } else showBoard(false).catch(fail);
 });
-$('fp-diffonly').addEventListener('change', () => showCompare().catch(fail));
+$('fp-diffonly').addEventListener('change', () => renderCompare());
+$('fp-view').addEventListener('click', (event) => {
+    const button = event.target.closest('.fp-leg');
+    if (!button) return;
+    if (!cmpHidden.delete(button.dataset.kind)) cmpHidden.add(button.dataset.kind);
+    renderCompare();
+});
 $('fp-date2').addEventListener('change', () => showCompare().catch(fail));
 
 
