@@ -2,7 +2,7 @@
 // Soll-Fahrplan aus der GTFS-Datenbank, ohne API (nur Bahn). Auch für vergangene Tage im Importfenster.
 //   ?q=Lang&exact[]=Langenthal                              Namensvorschläge, exact = Namen zum DiDok-Kürzel (zuerst)
 //   ?station=Olten&date=2026-12-14&time=08:00&mode=dep      Abfahrten (mode=arr: Ankünfte)
-//        optional: limit=40 (höchstens 200)
+//        optional: limit=40 (höchstens 200), until=HH:MM (Ende des Zeitfensters, dann bis 1500 Zeilen, für den Tagesvergleich)
 //   ?sjyid=ch:1:sjyid:...&date=2026-12-14                   eine Fahrt mit allen Halten
 //   ?id=123&date=2026-12-14                                 dasselbe über die interne ID (Fahrten ohne SJYID)
 // Zeiten sind Fahrplanzeiten (Soll). Fahrten nach Mitternacht (Zeiten ab 24:00) erscheinen am Folgetag.
@@ -130,7 +130,8 @@ try {
     if ($station === '') respond(['error' => 'station fehlt'], 400);
     $time = preg_match('/^\d{2}:\d{2}$/', (string)($_GET['time'] ?? '')) ? $_GET['time'] : '00:00';
     $mode = ($_GET['mode'] ?? 'dep') === 'arr' ? 'arr' : 'dep';
-    $limit = max(1, min(200, (int)($_GET['limit'] ?? 40)));
+    $until = preg_match('/^\d{2}:\d{2}$/', (string)($_GET['until'] ?? '')) ? secs($_GET['until'] . ':59') : null;
+    $limit = max(1, min($until !== null ? 1500 : 200, (int)($_GET['limit'] ?? 40)));
     $anchor = secs($time . ':00');
 
     $stmt = $pdo->prepare('SELECT base FROM stop_names WHERE name = ?');
@@ -180,7 +181,7 @@ try {
         }
     }
     usort($rows, fn($a, $b) => $a['_t'] <=> $b['_t'] ?: strcmp($a['number'], $b['number']));
-    $rows = array_values(array_filter($rows, fn($r) => $r['_t'] >= $anchor));
+    $rows = array_values(array_filter($rows, fn($r) => $r['_t'] >= $anchor && ($until === null || $r['_t'] <= $until)));
     $rows = array_slice($rows, 0, $limit);
     foreach ($rows as &$r) unset($r['_t']);
     unset($r);

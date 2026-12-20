@@ -61,11 +61,14 @@
             </div>
             <input id="fp-date" type="date">
             <input id="fp-time" type="time">
+            <input id="fp-date2" type="date" title="Vergleichstag" hidden>
             <button type="submit">GO</button>
         </form>
         <div class="fp-modes">
             <button type="button" data-mode="dep" aria-pressed="true">Abfahrten</button>
             <button type="button" data-mode="arr" aria-pressed="false">Ankünfte</button>
+            <button type="button" id="fp-compare" aria-pressed="false" title="Zwei Tage vergleichen">Tage vergleichen</button>
+            <label class="fp-diffonly" hidden><input type="checkbox" id="fp-diffonly" checked> nur Unterschiede</label>
             <span class="fp-hint">Soll-Fahrplan (GTFS), keine Live-Daten</span>
         </div>
         <div id="fp-view"></div>

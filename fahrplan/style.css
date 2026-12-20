@@ -37,3 +37,13 @@
 #fp-chain .formation-stop-row { cursor: pointer; }
 #fp-chain .formation-stop.fp-here .stop-name { font-weight: 700; }
 #fp-chain .no-stop { color: var(--text-dim); }
+
+#fp-date2[hidden], .fp-diffonly[hidden] { display: none; }
+.fp-diffonly { font-size: .85rem; color: var(--text-via); display: inline-flex; align-items: center; gap: 4px; }
+.fp-cmp td.fp-a, .fp-cmp td.fp-b { width: 64px; font: .9rem monospace; white-space: nowrap; }
+.fp-cmp td small { display: block; color: var(--text-dim); font-size: .7rem; }
+.fp-cmp tr.fp-only-a td.fp-a, .fp-cmp tr.fp-only-b td.fp-b { color: var(--sbb-red); font-weight: 700; }
+.fp-cmp tr.fp-only-a td.fp-b, .fp-cmp tr.fp-only-b td.fp-a { color: var(--text-dim); }
+.fp-cmp tr.fp-time-diff td.fp-b strong, .fp-cmp tr.fp-time-diff td.fp-a strong { color: #f5a623; }
+.fp-cmp .fp-track-diff { background: var(--plat-change); color: #000; padding: 0 3px; border-radius: 2px; }
+.fp-cmp-sum { padding: 10px 14px; font-size: .85rem; color: var(--text-via); }

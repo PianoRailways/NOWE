@@ -64,6 +64,7 @@ const tripKey = (row) => row.sjyid || `id:${row.id}`;
 const tripQuery = (row) => row.sjyid ? `trip=${encodeURIComponent(row.sjyid)}` : `id=${row.id}`;
 
 // ---------- Tafel ----------
+const cmp = { on: false };
 let boardRows = [];
 
 function renderBoard() {
@@ -95,6 +96,7 @@ function renderBoard() {
 async function showBoard(push = true) {
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen, Datum und Zeit setzen, GO.'); return; }
     syncForm();
+    if (cmp.on) return showCompare();
     if (push) pushState();
     $('fp-view').innerHTML = note('Lade Fahrplan…');
     const data = await load({ station: state.station, date: state.date, time: state.time, mode: state.mode, limit: state.limit });
@@ -269,6 +271,81 @@ function tick() { $('live-clock').textContent = new Date().toLocaleTimeString('d
 tick();
 setInterval(tick, 1000);
 $('btn-home').addEventListener('click', () => { location.href = '../'; });
+
+// ---------- Tagesvergleich ----------
+// Gleiche Tafel an zwei Tagen: Zeitfenster von der Zeit bis 23:59, Zuordnung über Zugnummer und Betreiber.
+function cmpRows(rows) {
+    const seen = new Map();
+    const out = new Map();
+    for (const r of rows) {
+        const base = `${r.number}|${r.agencyId}`;
+        const n = (seen.get(base) || 0) + 1;
+        seen.set(base, n);
+        out.set(`${base}|${n}`, r);
+    }
+    return out;
+}
+
+async function showCompare() {
+    const date2 = $('fp-date2').value;
+    if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen.'); return; }
+    if (!date2) { $('fp-view').innerHTML = note('Vergleichstag wählen.'); return; }
+    $('fp-view').innerHTML = note('Lade Vergleich…');
+    const q = { station: state.station, time: state.time, until: '23:59', mode: state.mode, limit: 1500 };
+    const [a, b] = await Promise.all([load({ ...q, date: state.date }), load({ ...q, date: date2 })]);
+    const A = cmpRows(a.rows);
+    const B = cmpRows(b.rows);
+    const keys = new Set([...A.keys(), ...B.keys()]);
+    const items = [...keys].map((k) => {
+        const x = A.get(k);
+        const y = B.get(k);
+        const kind = !y ? 'only-a' : !x ? 'only-b' : (x.time !== y.time ? 'time-diff' : x.track !== y.track ? 'track-diff' : 'same');
+        return { x, y, kind, sort: (x || y).time };
+    }).sort((p, q2) => p.sort.localeCompare(q2.sort));
+    const count = (kind) => items.filter((i) => i.kind === kind).length;
+    const diffOnly = $('fp-diffonly').checked;
+    const shown = diffOnly ? items.filter((i) => i.kind !== 'same') : items;
+    const cell = (r, other, side) => {
+        if (!r) return '–';
+        const trackDiff = other && r.track !== other.track;
+        const timeDiff = other && r.time !== other.time;
+        return `${timeDiff ? `<strong>${esc(r.time)}</strong>` : esc(r.time)}<small>${trackDiff ? `<span class="fp-track-diff">Gl. ${esc(r.track)}</span>` : (r.track ? `Gl. ${esc(r.track)}` : '')}</small>`;
+    };
+    const body = shown.map(({ x, y, kind }) => {
+        const r = x || y;
+        return `<tr class="fp-row fp-${kind}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
+            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
+            <td class="fp-dest">${esc(r.destination)}</td>
+            <td class="fp-a">${cell(x, y)}</td>
+            <td class="fp-b">${cell(y, x)}</td>
+        </tr>`;
+    }).join('');
+    $('fp-view').innerHTML = `<div class="fp-cmp-sum">${esc(state.station)}: ${esc(fmtDate(state.date))} gegen ${esc(fmtDate(date2))}. `
+        + `Nur am ersten Tag: ${count('only-a')}, nur am zweiten: ${count('only-b')}, andere Zeit: ${count('time-diff')}, anderes Gleis: ${count('track-diff')}, gleich: ${count('same')}.</div>
+        <table class="fp-table fp-cmp"><thead><tr><td></td><td></td><td class="fp-a">${esc(fmtDate(state.date).slice(0, 5))}</td><td class="fp-b">${esc(fmtDate(date2).slice(0, 5))}</td></tr></thead>
+        <tbody>${body || `<tr><td colspan="4">${note('Keine Unterschiede.')}</td></tr>`}</tbody></table>`;
+}
+
+function setCompare(on) {
+    cmp.on = on;
+    $('fp-compare').setAttribute('aria-pressed', String(on));
+    $('fp-date2').hidden = !on;
+    document.querySelector('.fp-diffonly').hidden = !on;
+    if (on && !$('fp-date2').value) $('fp-date2').value = shift($('fp-date').value || state.date, '12:00', 7 * 1440)[0];
+}
+
+$('fp-compare').addEventListener('click', () => {
+    setCompare(!cmp.on);
+    if (cmp.on) {
+        state.date = $('fp-date').value || state.date;
+        state.time = $('fp-time').value || '00:00';
+        showCompare().catch(fail);
+    } else showBoard(false).catch(fail);
+});
+$('fp-diffonly').addEventListener('change', () => showCompare().catch(fail));
+$('fp-date2').addEventListener('change', () => showCompare().catch(fail));
+
+
 initDidokSources();
 syncForm();
 (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
