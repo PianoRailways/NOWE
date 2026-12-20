@@ -46,8 +46,16 @@ function shift(date, time, minutes) {
 function pushState() {
     const q = state.trip || state.tripId
         ? state.trip ? { trip: state.trip, date: state.date, time: state.time } : { id: state.tripId, date: state.date, time: state.time }
-        : { station: state.station, date: state.date, time: state.time, mode: state.mode, ...(state.hl ? { hl: state.hl } : {}) };
-    history.pushState(null, '', `?${new URLSearchParams(q)}`);
+        : {
+            station: state.station,
+            date: state.date,
+            time: state.time,
+            mode: state.mode,
+            ...(state.hl ? { hl: state.hl } : {}),
+            ...(cmp.on ? { compare: '1', date2: $('fp-date2').value } : {}),
+        };
+    const url = `?${new URLSearchParams(q)}`;
+    if (location.search !== url) history.pushState(null, '', url);
 }
 
 function syncForm() {
@@ -198,7 +206,7 @@ async function showBoard(push = true) {
     closeExpandedRow();
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen, Datum und Zeit setzen, GO.'); return; }
     syncForm();
-    if (cmp.on) return showCompare();
+    if (cmp.on) return showCompare(push);
     if (push) pushState();
     $('fp-view').innerHTML = note('Lade Fahrplan…');
     const data = await load({ station: state.station, date: state.date, time: state.time, mode: state.mode, limit: state.limit });
@@ -355,7 +363,10 @@ window.addEventListener('popstate', () => {
     state.trip = p.get('trip') || '';
     state.tripId = p.get('id') || '';
     state.limit = PAGE;
-    (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
+    setCompare(p.get('compare') === '1');
+    if (cmp.on && p.has('date2')) $('fp-date2').value = constrainDate(p.get('date2'));
+    if (cmp.on) showCompare(false).catch(fail);
+    else (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
 });
 
 function tick() { $('live-clock').textContent = new Date().toLocaleTimeString('de-CH'); }
@@ -421,14 +432,16 @@ function renderCompare() {
         <tbody>${body || `<tr><td colspan="4">${note('Keine Unterschiede.')}</td></tr>`}</tbody></table>`;
 }
 
-async function showCompare() {
+async function showCompare(push = true) {
     await initDateWindow();
     state.date = constrainDate(state.date);
+    $('fp-date').value = state.date;
     const date2Input = $('fp-date2');
     if (!date2Input.value) { $('fp-view').innerHTML = note('Vergleichstag wählen.'); return; }
     const date2 = constrainDate(date2Input.value);
     date2Input.value = date2;
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen.'); return; }
+    if (push) pushState();
     $('fp-view').innerHTML = note('Lade Vergleich…');
     const q = { station: state.station, time: state.time, until: '23:59', mode: state.mode, limit: 1500 };
     const [a, b] = await Promise.all([load({ ...q, date: state.date }), load({ ...q, date: date2 })]);
@@ -494,7 +507,7 @@ $('fp-compare').addEventListener('click', () => {
         state.date = $('fp-date').value || state.date;
         state.time = $('fp-time').value || '00:00';
         showCompare().catch(fail);
-    } else showBoard(false).catch(fail);
+    } else showBoard().catch(fail);
 });
 $('fp-diffonly').addEventListener('change', () => renderCompare());
 $('fp-view').addEventListener('click', (event) => {
@@ -504,12 +517,28 @@ $('fp-view').addEventListener('click', (event) => {
     renderCompare();
 });
 $('fp-date2').addEventListener('change', () => showCompare().catch(fail));
+$('fp-date').addEventListener('change', () => {
+    if (!cmp.on) return;
+    state.date = $('fp-date').value || state.date;
+    showCompare().catch(fail);
+});
+$('fp-time').addEventListener('change', () => {
+    if (!cmp.on) return;
+    state.time = $('fp-time').value || state.time;
+    showCompare().catch(fail);
+});
 
 
 async function initialize() {
     await initDateWindow();
     initDidokSources();
     syncForm();
+    if (params.get('compare') === '1') {
+        setCompare(true);
+        $('fp-date2').value = constrainDate(params.get('date2') || $('fp-date2').value);
+        showCompare(false).catch(fail);
+        return;
+    }
     (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
 }
 initialize().catch(fail);
