@@ -5,6 +5,7 @@ import { getOperatorName } from './operators.js';
 
 // Buslinien mit eigener Farbe in line-badge.css
 const VBZ_COLORED_BUSES = new Set(['31', '32', '33', '46', '61', '62', '72', '80', '89', '301', '302', '303', '304', '305', '306', '307', '308', '309', '314', '317', '325']);
+const COMPOSITE_LINE_TYPES = new Set(['EC', 'EN', 'GPX', 'IC', 'IR', 'IRLEX', 'IRLIX', 'LIX', 'NJ', 'RJX']);
 
 // "Verkehrsbetriebe Zürich", aber nicht "Verkehrsbetriebe Zürichsee und Oberland" (VZO)
 const VBZ_NAME = /^Verkehrsbetriebe Zürich(?![\p{L}\d])/u;
@@ -27,6 +28,8 @@ export function getLineType({ category = '', line = '', operatorRef = '', operat
     if (name.startsWith('PostAuto') && cat === 'RUB') return 'RUB-PAG';
     if (name.startsWith('PostAuto')) return 'PAG';
     if (name === 'Autoverkehr RhB') return 'RhB';
+    const compositeType = `${cleanCat}${lineStr.toUpperCase()}`;
+    if (COMPOSITE_LINE_TYPES.has(compositeType)) return compositeType;
     return cleanCat;
 }
 

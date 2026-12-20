@@ -58,10 +58,12 @@ function syncForm() {
 function badge(row) {
     const { category, line } = gtfsLine({ shortName: row.line, routeType: row.routeType });
     const type = getLineType({ category, line, operatorRef: row.agencyId, operatorName: row.operator });
+    const typeCategory = category.replace(/[0-9\s]/g, '').trim().toUpperCase();
+    const dataLine = type === `${typeCategory}${line.toUpperCase()}` ? '' : line;
     let label = line;
     if (category && !line.startsWith(category)) label = `${category}${line}`;
     if (type === 'VBZ-18') label = 'S18';
-    return `<span class="line-badge" operator="${esc(row.operator)}" data-type="${esc(type)}" data-line="${esc(line)}">${esc(label || row.number)}</span>`;
+    return `<span class="line-badge" operator="${esc(row.operator)}" data-type="${esc(type)}" data-line="${esc(dataLine)}">${esc(label || row.number)}</span>`;
 }
 
 const tripKey = (row) => row.sjyid || `id:${row.id}`;
