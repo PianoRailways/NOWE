@@ -3,7 +3,7 @@ import { initDidokSources, resolveAbbreviation, resolveAbbreviations, findAbbrev
 import { formatCountdown, parseCountdownTime, formatZurichDateTime, isCountdownDefault, withCountdownParam, bindTimeToggle, startCountdownTicker } from '../shared/countdown.js';
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { renderBoardChain } from '../shared/chain-board.js';
-import { getLineType, getLineLabel } from '../shared/line-type.js';
+import { getLineType } from '../shared/line-type.js';
 import { hasFormationSupport as hasOperatorFormation, evuFromOperatorRef } from '../shared/formation-operators.js';
 
 // ─── Produktkategorie-Mapping ────────────────────────────────────────────────
@@ -425,8 +425,15 @@ function renderBoard(departures) {
             ...(dep.vias || []).flatMap(getDestinationTerms)
         ];
 
+        let fullLine = dep.line;
+        if (dep.cat && !dep.line.startsWith(dep.cat)) {
+            fullLine = `${dep.cat}${dep.line}`;
+        }
+
         const lineType = getLineType({ category: dep.cat, line: dep.line, operatorRef: dep.operatorRef, operatorName: dep.operatorName });
-        const fullLine = getLineLabel({ category: dep.cat, line: dep.line, lineType });
+        if (lineType === 'VBZ-18') {
+            fullLine = 'S18';
+        }
 
         const isCancelledAtCurrent = dep.calls.current?.cancelled;
 

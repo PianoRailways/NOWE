@@ -30,16 +30,6 @@ export function getLineType({ category = '', line = '', operatorRef = '', operat
     return cleanCat;
 }
 
-// Beschriftung des Badges: Kategorie vor der Linie, wenn die Linie nicht schon damit beginnt
-// (Kategorie S, Linie 3 -> "S3", Kategorie S, Linie S3 -> "S3"). Die VBZ-Tram 18 heisst S18.
-// Eine Quelle für Abfahrten, Ankünfte und den Soll-Fahrplan.
-export function getLineLabel({ category = '', line = '', lineType = '' } = {}) {
-    const cat = String(category || '');
-    const lineStr = String(line || '');
-    if (lineType === 'VBZ-18') return 'S18';
-    return cat && !lineStr.startsWith(cat) ? `${cat}${lineStr}` : lineStr;
-}
-
 // GTFS route_type (inkl. erweiterte Typen) auf die Kategorie, die OJP als PublishedServiceName/Mode liefern würde.
 // Nur als Rückfall, wenn Linie und route_desc keine Kategorie hergeben (z.B. Buslinie "31").
 function categoryFromRouteType(routeType) {
@@ -55,7 +45,7 @@ function categoryFromRouteType(routeType) {
 // Linie und Kategorie aus den GTFS-Angaben einer Fahrt.
 // route_desc (falls importiert) ist die Gattung, sonst die Buchstaben vor der Nummer in route_short_name
 // ("IC5" -> IC, "S3" -> S, "SN4" -> SN), sonst der route_type.
-// Rückgabe wie bei den OJP-Abfahrten: { cat, line } und passend zu getLineType()/getLineLabel().
+// Rückgabe wie bei den OJP-Abfahrten: { cat, line } für getLineType() und die Badge-Beschriftung.
 export function gtfsLine({ shortName = '', routeDesc = '', routeType = '' } = {}) {
     const short = String(shortName || '').trim();
     const desc = String(routeDesc || '').trim();
@@ -65,7 +55,7 @@ export function gtfsLine({ shortName = '', routeDesc = '', routeType = '' } = {}
     if (desc && /^[A-Za-z]{1,5}$/.test(desc)) {
         cat = desc.toUpperCase();
         line = short.replace(/\s+/g, '');
-        // Linie ohne die Kategorie davor, damit getLineLabel nichts doppelt setzt
+        // Kategorie aus route_desc getrennt halten, damit die Badge-Beschriftung sie ergänzen kann.
         if (line.toUpperCase().startsWith(cat)) line = line.slice(cat.length) || line;
     } else if (m) {
         cat = m[1].toUpperCase();

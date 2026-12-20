@@ -1,6 +1,6 @@
 // Soll-Fahrplan aus der GTFS-Datenbank, ohne API (GTFS/fahrplan.php). Abfahrts-/Ankunftstafel und Trip.
 import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
-import { getLineType, getLineLabel, gtfsLine } from '../shared/line-type.js';
+import { getLineType, gtfsLine } from '../shared/line-type.js';
 
 const ENDPOINT = '../GTFS/fahrplan.php';
 const PAGE = 40;
@@ -55,12 +55,13 @@ function syncForm() {
     document.querySelectorAll('.fp-modes [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
 }
 
-// Gleiche Regeln wie bei den Abfahrten (shared/line-type.js): Kategorie, Farbe (data-type), Beschriftung.
-// Attribute operator und data-line braucht line-badge.css für einzelne Sonderfälle (Forchbahn, Linie E).
+// Gleiche Beschriftungsregeln wie bei den Abfahrten; die Attribute steuern die Badge-Farben.
 function badge(row) {
     const { cat, line } = gtfsLine({ shortName: row.line, routeDesc: row.routeDesc, routeType: row.routeType });
     const type = getLineType({ category: cat, line, operatorRef: row.agencyId, operatorName: row.operator });
-    const label = getLineLabel({ category: cat, line, lineType: type });
+    let label = line;
+    if (cat && !line.startsWith(cat)) label = `${cat}${line}`;
+    if (type === 'VBZ-18') label = 'S18';
     return `<span class="line-badge" data-type="${esc(type)}" operator="${esc(row.operator)}" data-line="${esc(line)}">${esc(label || row.number)}</span>`;
 }
 
