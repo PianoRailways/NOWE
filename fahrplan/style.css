@@ -14,6 +14,10 @@
 .fp-modes button[aria-pressed="true"] { background: var(--sbb-blue); border-color: var(--sbb-blue); font-weight: 700; }
 .fp-hint { margin-left: auto; font-size: .75rem; color: var(--text-dim); }
 
+.fp-filter { display: flex; gap: 6px; padding: 0 max(14px, env(safe-area-inset-left)); }
+.fp-filter[hidden] { display: none; }
+.fp-filter input { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--board-row); color: var(--text-main); font: inherit; font-size: 16px; }
+.fp-filter button { width: 40px; border: 1px solid var(--border); border-radius: 4px; background: var(--board-row); color: var(--text-main); font: inherit; font-size: 1.25rem; cursor: pointer; }
 .fp-note { padding: 14px; color: var(--text-via); }
 .fp-more { display: block; width: 100%; padding: 12px; border: 0; border-top: 1px solid var(--border); background: var(--board-row); color: var(--text-main); font: inherit; cursor: pointer; }
 

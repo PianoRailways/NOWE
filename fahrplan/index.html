@@ -71,6 +71,10 @@
             <label class="fp-diffonly" hidden><input type="checkbox" id="fp-diffonly" checked> nur Unterschiede</label>
             <span class="fp-hint">Soll-Fahrplan (GTFS), keine Live-Daten</span>
         </div>
+        <div id="fp-filter-bar" class="fp-filter" hidden>
+            <input id="fp-filter" type="search" aria-label="Fahrplan filtern" placeholder="Zugnummer, Liniennummer, Fahrtziel oder Betreiber filtern">
+            <button type="button" id="fp-filter-clear" aria-label="Filter löschen">×</button>
+        </div>
         <div id="fp-view"></div>
     </main>
 

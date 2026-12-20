@@ -18,6 +18,7 @@ const state = {
     date: params.get('date') || today,
     time: params.get('time') || nowTime,
     mode: params.get('mode') === 'arr' ? 'arr' : 'dep',
+    filter: params.get('filter') || '',
     limit: PAGE,
     hl: params.get('hl') || '',
     trip: params.get('trip') || '',
@@ -43,7 +44,7 @@ function shift(date, time, minutes) {
     return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`];
 }
 
-function pushState() {
+function pushState(replace = false) {
     const q = state.trip || state.tripId
         ? state.trip ? { trip: state.trip, date: state.date, time: state.time } : { id: state.tripId, date: state.date, time: state.time }
         : {
@@ -51,6 +52,7 @@ function pushState() {
             date: state.date,
             time: state.time,
             mode: state.mode,
+            ...(state.filter ? { filter: state.filter } : {}),
             ...(state.hl ? { hl: state.hl } : {}),
             ...(cmp.on ? {
                 compare: '1',
@@ -60,7 +62,7 @@ function pushState() {
             } : {}),
         };
     const url = `?${new URLSearchParams(q)}`;
-    if (location.search !== url) history.pushState(null, '', url);
+    if (location.search !== url) history[replace ? 'replaceState' : 'pushState'](null, '', url);
 }
 
 function syncForm() {
@@ -68,6 +70,7 @@ function syncForm() {
     state.date = constrainDate(state.date);
     $('fp-date').value = state.date;
     $('fp-time').value = state.time;
+    $('fp-filter').value = state.filter;
     document.querySelectorAll('.fp-modes [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
 }
 
@@ -98,7 +101,7 @@ function initDateWindow() {
     return availableWindowPromise;
 }
 
-function badge(row) {
+function badgeData(row) {
     const { category, line } = gtfsLine({ shortName: row.line, routeDesc: row.routeDesc, routeType: row.routeType });
     const type = getLineType({ category, line, operatorRef: row.agencyId, operatorName: row.operator });
     const typeCategory = category.replace(/[0-9\s]/g, '').trim().toUpperCase();
@@ -106,13 +109,28 @@ function badge(row) {
     let label = line;
     if (category && !line.startsWith(category)) label = `${category}${line}`;
     if (type === 'VBZ-18') label = 'S18';
-    return `<span class="line-badge" operator="${esc(row.operator)}" data-type="${esc(type)}" data-line="${esc(dataLine)}">${esc(label || row.number)}</span>`;
+    return { type, dataLine, label: label || row.number, category, line };
+}
+
+function badge(row) {
+    const { type, dataLine, label } = badgeData(row);
+    return `<span class="line-badge" operator="${esc(row.operator)}" data-type="${esc(type)}" data-line="${esc(dataLine)}">${esc(label)}</span>`;
 }
 
 const tripKey = (row) => row.sjyid || `id:${row.id}`;
 const tripQuery = (row) => row.sjyid ? `trip=${encodeURIComponent(row.sjyid)}` : `id=${row.id}`;
 const tripHref = (row) => `?${tripQuery(row)}&date=${encodeURIComponent(row.tripDate || state.date)}&time=${encodeURIComponent(row.time || state.time)}`;
 const linkedBadge = (row) => `<a class="fp-trip-link" href="${esc(tripHref(row))}" aria-label="Fahrt ${esc(row.number)} öffnen">${badge(row)}</a>`;
+const normalizeFilter = (value) => String(value ?? '').trim().toLocaleLowerCase('de-CH').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+function matchesTextFilter(row) {
+    if (!row) return false;
+    const query = normalizeFilter(state.filter);
+    if (!query) return true;
+    const { category, line, label } = badgeData(row);
+    return [row.number, line, label, category, row.destination, row.operator, row.agencyId]
+        .some((value) => normalizeFilter(value).includes(query));
+}
 
 function renderTripChain(stops) {
     const last = stops.length - 1;
@@ -181,9 +199,12 @@ let boardRows = [];
 
 function renderBoard() {
     closeExpandedRow();
-    const rows = boardRows;
+    const rows = boardRows.filter(matchesTextFilter);
     if (!rows.length) {
-        $('fp-view').innerHTML = note(`Keine ${state.mode === 'dep' ? 'Abfahrten' : 'Ankünfte'} ab ${state.time} am ${fmtDate(state.date)}.`)
+        const message = state.filter && boardRows.length
+            ? `Keine Fahrten für „${state.filter}“ gefunden.`
+            : `Keine ${state.mode === 'dep' ? 'Abfahrten' : 'Ankünfte'} ab ${state.time} am ${fmtDate(state.date)}.`;
+        $('fp-view').innerHTML = note(message)
             + `<button type="button" class="fp-more" data-act="earlier">↑ Früher</button>`;
         return;
     }
@@ -209,6 +230,7 @@ function renderBoard() {
 async function showBoard(push = true) {
     await initDateWindow();
     closeExpandedRow();
+    $('fp-filter-bar').hidden = !state.station;
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen, Datum und Zeit setzen, GO.'); return; }
     syncForm();
     if (cmp.on) return showCompare(push);
@@ -223,6 +245,7 @@ async function showBoard(push = true) {
 async function showTrip(push = true) {
     await initDateWindow();
     closeExpandedRow();
+    $('fp-filter-bar').hidden = true;
     syncForm();
     if (push) pushState();
     $('fp-view').innerHTML = note('Lade Fahrt…');
@@ -364,6 +387,7 @@ window.addEventListener('popstate', () => {
     state.date = p.get('date') || today;
     state.time = p.get('time') || nowTime;
     state.mode = p.get('mode') === 'arr' ? 'arr' : 'dep';
+    state.filter = p.get('filter') || '';
     state.hl = p.get('hl') || '';
     state.trip = p.get('trip') || '';
     state.tripId = p.get('id') || '';
@@ -422,7 +446,8 @@ function renderCompare() {
     const present = Object.keys(CMP_KINDS).filter((k) => cmpItems.some((i) => kindsOf(i).includes(k)));
     const legend = present.map((k) => `<button type="button" class="fp-leg" data-kind="${k}" aria-pressed="${!cmpHidden.has(k)}"><span class="fp-sw fp-sw-${k}"></span>${CMP_KINDS[k]} (${cmpItems.filter((i) => kindsOf(i).includes(k)).length})</button>`).join('');
     const diffOnly = $('fp-diffonly').checked;
-    const shown = cmpItems.filter((i) => (!diffOnly || !i.kinds.includes('same')) && i.kinds.some((k) => !cmpHidden.has(k)));
+    const shown = cmpItems.filter((i) => (!diffOnly || !i.kinds.includes('same')) && i.kinds.some((k) => !cmpHidden.has(k)))
+        .filter((i) => matchesTextFilter(i.x || i.y) || matchesTextFilter(i.y));
     const cell = (r, other, side) => {
         if (!r) return '–';
         const timeDiff = other && r.time !== other.time;
@@ -442,12 +467,13 @@ function renderCompare() {
     $('fp-view').innerHTML = `<div class="fp-cmp-sum">${esc(state.station)}: ${esc(fmtDate(d1))} gegen ${esc(fmtDate(d2))}</div>
         <div class="fp-legend">${legend}</div>
         <table class="fp-table fp-cmp"><thead><tr><td></td><td></td><td class="fp-a">${esc(fmtDate(d1).slice(0, 5))}</td><td class="fp-b">${esc(fmtDate(d2).slice(0, 5))}</td></tr></thead>
-        <tbody>${body || `<tr><td colspan="4">${note('Keine Unterschiede.')}</td></tr>`}</tbody></table>`;
+        <tbody>${body || `<tr><td colspan="4">${note(state.filter ? `Keine Fahrten für „${state.filter}“ gefunden.` : 'Keine Unterschiede.')}</td></tr>`}</tbody></table>`;
 }
 
 async function showCompare(push = true) {
     await initDateWindow();
     syncForm();
+    $('fp-filter-bar').hidden = !state.station;
     const date2Input = $('fp-date2');
     if (!date2Input.value) { $('fp-view').innerHTML = note('Vergleichstag wählen.'); return; }
     const date2 = constrainDate(date2Input.value);
@@ -542,6 +568,19 @@ $('fp-time').addEventListener('change', () => {
     if (!cmp.on) return;
     state.time = $('fp-time').value || state.time;
     showCompare().catch(fail);
+});
+$('fp-filter').addEventListener('input', () => {
+    state.filter = $('fp-filter').value.trim();
+    if (cmp.on) renderCompare();
+    else renderBoard();
+    pushState(true);
+});
+$('fp-filter-clear').addEventListener('click', () => {
+    $('fp-filter').value = '';
+    state.filter = '';
+    if (cmp.on) renderCompare();
+    else renderBoard();
+    pushState(true);
 });
 
 
