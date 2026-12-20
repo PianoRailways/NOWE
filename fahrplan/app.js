@@ -459,9 +459,12 @@ function renderCompare() {
         const r = x || y;
         const operatorNames = [...new Set([x?.operator, y?.operator].filter(Boolean))].join(' · ');
         const operatorRefs = [...new Set([x?.agencyId, y?.agencyId].filter(Boolean))].join(' · ');
+        const destination = kinds.includes('renumbered') && x.destination !== y.destination
+            ? `${x.destination} → ${y.destination}`
+            : r.destination;
         return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}" data-operator-name="${esc(operatorNames)}" data-operator-ref="${esc(operatorRefs)}">
             <td class="fp-line">${linkedBadge(r)}<small>${kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number)}</small></td>
-            <td class="fp-dest">${esc(r.destination)}</td>
+            <td class="fp-dest">${esc(destination)}</td>
             <td class="fp-a">${cell(x, y, 'a')}</td>
             <td class="fp-b">${cell(y, x, 'b')}</td>
         </tr>`;
@@ -488,7 +491,7 @@ async function showCompare(push = true) {
     const A = cmpRows(a.rows);
     const B = cmpRows(b.rows);
     cmpDates = [state.date, date2];
-    // Zug nur an einem Tag: gibt es am anderen Tag dieselbe Linie, dasselbe Ziel und fast dieselbe Zeit unter anderer Nummer?
+    // Ziel und Gleis priorisieren, Zielwechsel bei gleicher Linie, EVU und naher Zeit aber zulassen.
     const onlyA = [...A.keys()].filter((k) => !B.has(k));
     const onlyB = [...B.keys()].filter((k) => !A.has(k));
     const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -496,10 +499,11 @@ async function showCompare(push = true) {
     for (const ka of onlyA) for (const kb of onlyB) {
         const x = A.get(ka);
         const y = B.get(kb);
-        if (x.line !== y.line || x.destination !== y.destination) continue;
+        if (x.line !== y.line || x.agencyId !== y.agencyId) continue;
         const dt = Math.abs(minutes(x.time) - minutes(y.time));
         if (dt > 10) continue;
-        candidates.push({ ka, kb, score: dt + (x.track === y.track ? 0 : 5) });
+        const destinationPenalty = x.destination === y.destination ? 0 : 20;
+        candidates.push({ ka, kb, score: dt + destinationPenalty + (x.track === y.track ? 0 : 5) });
     }
     candidates.sort((p, q2) => p.score - q2.score);
     const renamed = new Map();
