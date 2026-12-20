@@ -1,0 +1,274 @@
+// Soll-Fahrplan aus der GTFS-Datenbank, ohne API (GTFS/fahrplan.php). Abfahrts-/Ankunftstafel und Trip.
+import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
+import { getLineType } from '../shared/line-type.js';
+
+const ENDPOINT = '../GTFS/fahrplan.php';
+const PAGE = 40;
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const pad = (n) => String(n).padStart(2, '0');
+const now = new Date();
+const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+const nowTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+const params = new URLSearchParams(location.search);
+
+const state = {
+    station: params.get('station') || '',
+    date: params.get('date') || today,
+    time: params.get('time') || nowTime,
+    mode: params.get('mode') === 'arr' ? 'arr' : 'dep',
+    limit: PAGE,
+    hl: params.get('hl') || '',
+    trip: params.get('trip') || '',
+    tripId: params.get('id') || '',
+};
+
+async function load(query) {
+    const response = await fetch(`${ENDPOINT}?${new URLSearchParams(query)}`);
+    const data = await response.json();
+    if (data.error) throw new Error(data.error);
+    return data;
+}
+
+const note = (text) => `<div class="fp-note">${esc(text)}</div>`;
+const fmtDate = (iso) => iso.split('-').reverse().join('.');
+const weekday = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit' });
+
+function shift(date, time, minutes) {
+    const d = new Date(`${date}T${time}:00`);
+    d.setMinutes(d.getMinutes() + minutes);
+    return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`];
+}
+
+function pushState() {
+    const q = state.trip || state.tripId
+        ? state.trip ? { trip: state.trip, date: state.date } : { id: state.tripId, date: state.date }
+        : { station: state.station, date: state.date, time: state.time, mode: state.mode, ...(state.hl ? { hl: state.hl } : {}) };
+    history.pushState(null, '', `?${new URLSearchParams(q)}`);
+}
+
+function syncForm() {
+    $('fp-station').value = state.station;
+    $('fp-date').value = state.date;
+    $('fp-time').value = state.time;
+    document.querySelectorAll('.fp-modes [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+}
+
+function badge(row) {
+    const type = getLineType({ category: row.line, line: row.line, operatorRef: row.agencyId, operatorName: row.operator });
+    return `<span class="line-badge" data-type="${esc(type)}">${esc(row.line || row.number)}</span>`;
+}
+
+const tripKey = (row) => row.sjyid || `id:${row.id}`;
+const tripQuery = (row) => row.sjyid ? `trip=${encodeURIComponent(row.sjyid)}` : `id=${row.id}`;
+
+// ---------- Tafel ----------
+let boardRows = [];
+
+function renderBoard() {
+    const rows = boardRows;
+    if (!rows.length) {
+        $('fp-view').innerHTML = note(`Keine ${state.mode === 'dep' ? 'Abfahrten' : 'Ankünfte'} ab ${state.time} am ${fmtDate(state.date)}.`)
+            + `<button type="button" class="fp-more" data-act="earlier">↑ Früher</button>`;
+        return;
+    }
+    let previous = state.date;
+    const body = rows.map((r) => {
+        const day = r.date !== previous ? `<tr class="fp-day"><td colspan="4">${esc(weekday(r.date))}</td></tr>` : '';
+        previous = r.date;
+        const other = state.mode === 'dep' ? (r.arrival ? `an ${r.arrival}` : '') : (r.departure ? `ab ${r.departure}` : '');
+        const restrict = state.mode === 'dep' && !r.boarding ? 'nur Aussteigen' : state.mode === 'arr' && !r.alighting ? 'nur Einsteigen' : '';
+        return `${day}<tr class="fp-row ${state.hl && tripKey(r) === state.hl ? 'fp-hl' : ''}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
+            <td class="fp-time">${esc(r.time)}${other ? `<small>${esc(other)}</small>` : ''}</td>
+            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
+            <td class="fp-dest">${esc(r.destination)}${restrict ? `<small>${restrict}</small>` : ''}${r.operator ? `<small>${esc(r.operator)}</small>` : ''}</td>
+            <td class="fp-track">${esc(r.track)}</td>
+        </tr>`;
+    }).join('');
+    $('fp-view').innerHTML = `<button type="button" class="fp-more" data-act="earlier">↑ Früher</button>
+        <table class="fp-table"><tbody>${body}</tbody></table>
+        <button type="button" class="fp-more" data-act="later">↓ Später</button>`;
+    $('fp-view').querySelector('.fp-hl')?.scrollIntoView({ block: 'center' });
+}
+
+async function showBoard(push = true) {
+    if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen, Datum und Zeit setzen, GO.'); return; }
+    syncForm();
+    if (push) pushState();
+    $('fp-view').innerHTML = note('Lade Fahrplan…');
+    const data = await load({ station: state.station, date: state.date, time: state.time, mode: state.mode, limit: state.limit });
+    boardRows = data.rows;
+    renderBoard();
+}
+
+// ---------- Trip ----------
+async function showTrip(push = true) {
+    syncForm();
+    if (push) pushState();
+    $('fp-view').innerHTML = note('Lade Fahrt…');
+    const data = await load(state.trip ? { sjyid: state.trip, date: state.date } : { id: state.tripId, date: state.date });
+    const t = data.trip;
+    const last = data.stops.length - 1;
+    const chain = data.stops.map((s, i) => {
+        const cls = ['formation-stop', i === 0 ? 'formation-stop--first' : '', i === last ? 'formation-stop--last' : ''].filter(Boolean).join(' ');
+        const arr = i === 0 ? '' : `<div class="time-row"><span class="ps-time ps-time--arr">${esc(s.arrival)}</span></div>`;
+        const dep = i === last ? '' : `<div class="time-row"><span class="ps-time ps-time--dep">${esc(s.departure)}</span></div>`;
+        const note = !s.pickup && !s.dropoff ? '<small class="no-stop">kein Halt</small>' : !s.pickup && i !== last ? '<small class="no-stop">nur Aussteigen</small>' : !s.dropoff && i !== 0 ? '<small class="no-stop">nur Einsteigen</small>' : '';
+        // Klick: Tafel dieses Halts, Zeit = Ankunft (am Ziel der Fahrt) bzw. Abfahrt
+        return `<section class="${cls}" data-name="${esc(s.name)}" data-date="${esc(i === 0 ? s.departureDate : s.arrivalDate)}" data-time="${esc(i === 0 ? s.departure : s.arrival)}">
+            <div class="formation-stop-row">
+                <span class="chain-times">${arr}${dep}</span>
+                <span class="chain-marker"><span class="chain-dot"></span></span>
+                <span class="chain-stop-text"><span class="stop-name">${esc(s.name)}</span>${note}</span>
+                <span class="chain-quay">${s.track ? `<span class="current-quay">${esc(s.track)}</span>` : ''}</span>
+                <span></span>
+            </div>
+        </section>`;
+    }).join('');
+    state.tripKey = tripKey({ sjyid: t.sjyid, id: t.id });
+    $('fp-view').innerHTML = `<div class="fp-trip-head">
+            <button type="button" class="fp-back" data-act="back">‹ Zurück</button>
+            ${badge({ line: t.line, number: t.number, agencyId: t.agencyId, operator: t.operator })}
+            <span class="fp-dest-title">${esc(t.number)} nach ${esc(t.destination)}</span>
+            <small>${esc(t.operator)} · ${esc(weekday(data.date))} · Soll-Fahrplan</small>
+        </div>
+        <div class="stop-chain stop-chain--board" id="fp-chain">${chain}</div>`;
+}
+
+// ---------- Eingabe ----------
+let timer;
+let search = 0;
+
+function closeDropdown() {
+    clearTimeout(timer);
+    search++;
+    $('fp-dropdown').hidden = true;
+}
+
+async function suggest(q) {
+    const id = ++search;
+    await initDidokSources();
+    const query = new URLSearchParams({ q });
+    for (const name of resolveAbbreviations(q)) query.append('exact[]', name);
+    const { matches, names } = await load(query);
+    if (id !== search) return null;
+    const item = (name, code = '') => `<li data-name="${esc(name)}"><span>${esc(name)}</span><span class="fp-code">${esc(code)}</span></li>`;
+    $('fp-dropdown').innerHTML = matches.map((n) => item(n, q.toUpperCase())).join('') + names.map((n) => item(n)).join('');
+    $('fp-dropdown').hidden = !matches.length && !names.length;
+    return [...matches, ...names];
+}
+
+const fail = (error) => { $('fp-view').innerHTML = note(error.message); };
+
+function openBoard(station) {
+    state.trip = '';
+    state.tripId = '';
+    state.station = station;
+    state.date = $('fp-date').value || today;
+    state.time = $('fp-time').value || '00:00';
+    state.limit = PAGE;
+    state.hl = '';
+    showBoard().catch(fail);
+}
+
+function choose(name) {
+    closeDropdown();
+    $('fp-station').value = name;
+    $('fp-station').blur();
+    openBoard(name);
+}
+
+$('fp-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = $('fp-station').value.trim();
+    if (!value) return;
+    closeDropdown();
+    if (value === state.station) return openBoard(value);
+    try {
+        const found = await suggest(value);
+        if (found) choose(found.find((n) => n.toLowerCase() === value.toLowerCase()) || found[0] || value);
+    } catch (error) { fail(error); }
+});
+
+$('fp-station').addEventListener('input', (event) => {
+    closeDropdown();
+    const q = event.target.value.trim();
+    if (q.length < 2) return;
+    timer = setTimeout(() => suggest(q).catch(fail), 250);
+});
+
+$('fp-dropdown').addEventListener('click', (event) => {
+    const item = event.target.closest('li');
+    if (item) choose(item.dataset.name);
+});
+
+document.addEventListener('click', (event) => {
+    if (!event.target.closest('.fp-search, .fp-form button')) closeDropdown();
+});
+
+document.querySelector('.fp-modes').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-mode]');
+    if (!button || state.mode === button.dataset.mode) return;
+    state.mode = button.dataset.mode;
+    state.limit = PAGE;
+    state.trip = '';
+    state.tripId = '';
+    state.date = $('fp-date').value || state.date;
+    state.time = $('fp-time').value || state.time;
+    showBoard().catch(fail);
+});
+
+$('fp-view').addEventListener('click', (event) => {
+    const more = event.target.closest('[data-act]');
+    if (more) {
+        if (more.dataset.act === 'back') return history.back();
+        if (more.dataset.act === 'later') state.limit += PAGE;
+        else [state.date, state.time] = shift(state.date, state.time, -60);
+        showBoard(false).catch(fail);
+        return;
+    }
+    const row = event.target.closest('.fp-row');
+    if (row) {
+        const q = new URLSearchParams(row.dataset.q);
+        state.trip = q.get('trip') || '';
+        state.tripId = q.get('id') || '';
+        state.date = row.dataset.date;
+        showTrip().catch(fail);
+        return;
+    }
+    // Unterwegshalt: Tafel dieses Halts ab Ankunft der Fahrt, die Fahrt ist markiert
+    const stop = event.target.closest('#fp-chain .formation-stop');
+    if (stop) {
+        state.hl = state.tripKey;
+        state.trip = '';
+        state.tripId = '';
+        state.station = stop.dataset.name;
+        state.date = stop.dataset.date;
+        state.mode = stop.classList.contains('formation-stop--first') ? 'dep' : 'arr';
+        [state.date, state.time] = shift(stop.dataset.date, stop.dataset.time, -15);
+        state.limit = PAGE;
+        showBoard().catch(fail);
+    }
+});
+
+window.addEventListener('popstate', () => {
+    const p = new URLSearchParams(location.search);
+    state.station = p.get('station') || '';
+    state.date = p.get('date') || today;
+    state.time = p.get('time') || nowTime;
+    state.mode = p.get('mode') === 'arr' ? 'arr' : 'dep';
+    state.hl = p.get('hl') || '';
+    state.trip = p.get('trip') || '';
+    state.tripId = p.get('id') || '';
+    state.limit = PAGE;
+    (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
+});
+
+function tick() { $('live-clock').textContent = new Date().toLocaleTimeString('de-CH'); }
+tick();
+setInterval(tick, 1000);
+$('btn-home').addEventListener('click', () => { location.href = '../'; });
+initDidokSources();
+syncForm();
+(state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);

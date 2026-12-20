@@ -183,6 +183,7 @@ if ($searchType === 'sjyid' && $sjyidQuery !== '' && $error === '') {
     <ul class="menu-list">
         <li><a class="menu-link" href="../">Abfahrten</a></li>
         <li><a class="menu-link" href="../arrival/">Ankünfte</a></li>
+        <li><a class="menu-link" href="../fahrplan/">Soll-Fahrplan</a></li>
         <li><a class="menu-link" href="../GTFS/">Fahrten- und SJYID-Suche</a></li>
         <li><a class="menu-link" href="../formation-new/">Formationssuche</a></li>
         <li><a class="menu-link" href="../trip/">Trip-Suche</a></li>
