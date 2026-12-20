@@ -29,3 +29,31 @@ export function getLineType({ category = '', line = '', operatorRef = '', operat
     if (name === 'Autoverkehr RhB') return 'RhB';
     return cleanCat;
 }
+
+function categoryFromRouteType(routeType) {
+    const value = String(routeType ?? '').trim();
+    if (!value) return '';
+    const type = Number(value);
+    if (!Number.isFinite(type)) return '';
+    if (type === 0 || (type >= 900 && type < 1000)) return 'T';
+    if (type === 3 || type === 11 || (type >= 200 && type < 300) || (type >= 700 && type < 900)) return 'B';
+    if (type === 4 || (type >= 1000 && type < 1100)) return 'BAT';
+    if (type === 7 || (type >= 1300 && type < 1400)) return 'FUN';
+    return '';
+}
+
+export function gtfsLine({ shortName = '', routeType = '' } = {}) {
+    const short = String(shortName || '').trim();
+    const namedLine = short.match(/^([A-Za-z]+)\s*(\S.*)$/);
+    if (namedLine) {
+        return { category: namedLine[1].toUpperCase(), line: namedLine[2].replace(/\s+/g, '') };
+    }
+
+    const category = categoryFromRouteType(routeType);
+    if (category) return { category, line: short };
+
+    const categoryOnly = short.match(/^([A-Za-z]+)$/);
+    return categoryOnly
+        ? { category: categoryOnly[1].toUpperCase(), line: '' }
+        : { category: '', line: short };
+}

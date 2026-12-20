@@ -118,7 +118,7 @@ try {
             'date' => $date, 'window' => $windowOut,
             'trip' => [
                 'id' => (int)$trip['id'], 'sjyid' => $trip['sjyid'], 'number' => $trip['trip_short_name'],
-                'line' => $trip['route_short_name'], 'destination' => $trip['destination'],
+                'line' => $trip['route_short_name'], 'routeType' => $trip['route_type'], 'destination' => $trip['destination'],
                 'operator' => $agencies[$trip['agency_id']] ?? '', 'agencyId' => $trip['agency_id'],
             ],
             'stops' => $stops,
@@ -142,7 +142,7 @@ try {
 
     // Vortag (Zeiten ab 24:00), gewählter Tag und Folgetag (für Zeiten kurz vor Mitternacht)
     $query = $pdo->prepare("
-        SELECT t.rowid AS id, t.trip_short_name, t.destination, t.sjyid, t.agency_id, t.route_short_name, t.sig_detail
+        SELECT t.rowid AS id, t.trip_short_name, t.destination, t.sjyid, t.agency_id, t.route_short_name, t.route_type, t.sig_detail
         FROM stop_trips s
         JOIN trips t ON t.rowid = s.trip
         JOIN service_dates d ON d.service_id = t.service_id AND d.date = ?
@@ -166,7 +166,7 @@ try {
                 $rows[] = [
                     '_t' => $abs,
                     'id' => (int)$t['id'], 'sjyid' => $t['sjyid'], 'number' => $t['trip_short_name'],
-                    'line' => $t['route_short_name'], 'destination' => $t['destination'],
+                    'line' => $t['route_short_name'], 'routeType' => $t['route_type'], 'destination' => $t['destination'],
                     'operator' => $agencies[$t['agency_id']] ?? '', 'agencyId' => $t['agency_id'],
                     'date' => shiftDate($day, intdiv($main, 86400)),
                     'tripDate' => $day,

@@ -1,6 +1,6 @@
 // Soll-Fahrplan aus der GTFS-Datenbank, ohne API (GTFS/fahrplan.php). Abfahrts-/Ankunftstafel und Trip.
 import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
-import { getLineType } from '../shared/line-type.js';
+import { getLineType, gtfsLine } from '../shared/line-type.js';
 
 const ENDPOINT = '../GTFS/fahrplan.php';
 const PAGE = 40;
@@ -56,8 +56,12 @@ function syncForm() {
 }
 
 function badge(row) {
-    const type = getLineType({ category: row.line, line: row.line, operatorRef: row.agencyId, operatorName: row.operator });
-    return `<span class="line-badge" data-type="${esc(type)}">${esc(row.line || row.number)}</span>`;
+    const { category, line } = gtfsLine({ shortName: row.line, routeType: row.routeType });
+    const type = getLineType({ category, line, operatorRef: row.agencyId, operatorName: row.operator });
+    let label = line;
+    if (category && !line.startsWith(category)) label = `${category}${line}`;
+    if (type === 'VBZ-18') label = 'S18';
+    return `<span class="line-badge" operator="${esc(row.operator)}" data-type="${esc(type)}" data-line="${esc(line)}">${esc(label || row.number)}</span>`;
 }
 
 const tripKey = (row) => row.sjyid || `id:${row.id}`;
