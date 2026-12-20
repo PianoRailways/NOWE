@@ -52,7 +52,12 @@ function pushState() {
             time: state.time,
             mode: state.mode,
             ...(state.hl ? { hl: state.hl } : {}),
-            ...(cmp.on ? { compare: '1', date2: $('fp-date2').value } : {}),
+            ...(cmp.on ? {
+                compare: '1',
+                date2: $('fp-date2').value,
+                diffonly: $('fp-diffonly').checked ? '1' : '0',
+                ...(cmpHidden.size ? { hidden: [...cmpHidden].sort().join(',') } : {}),
+            } : {}),
         };
     const url = `?${new URLSearchParams(q)}`;
     if (location.search !== url) history.pushState(null, '', url);
@@ -364,6 +369,7 @@ window.addEventListener('popstate', () => {
     state.tripId = p.get('id') || '';
     state.limit = PAGE;
     setCompare(p.get('compare') === '1');
+    restoreCompareFilters(p);
     if (cmp.on && p.has('date2')) $('fp-date2').value = constrainDate(p.get('date2'));
     if (cmp.on) showCompare(false).catch(fail);
     else (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
@@ -399,6 +405,13 @@ const CMP_KINDS = {
     same: 'Gleich',
 };
 const cmpHidden = new Set();
+function restoreCompareFilters(query) {
+    $('fp-diffonly').checked = query.get('diffonly') !== '0';
+    cmpHidden.clear();
+    (query.get('hidden') || '').split(',').forEach((kind) => {
+        if (Object.prototype.hasOwnProperty.call(CMP_KINDS, kind)) cmpHidden.add(kind);
+    });
+}
 let cmpItems = [];
 let cmpDates = ['', ''];
 
@@ -434,8 +447,7 @@ function renderCompare() {
 
 async function showCompare(push = true) {
     await initDateWindow();
-    state.date = constrainDate(state.date);
-    $('fp-date').value = state.date;
+    syncForm();
     const date2Input = $('fp-date2');
     if (!date2Input.value) { $('fp-view').innerHTML = note('Vergleichstag wählen.'); return; }
     const date2 = constrainDate(date2Input.value);
@@ -509,11 +521,15 @@ $('fp-compare').addEventListener('click', () => {
         showCompare().catch(fail);
     } else showBoard().catch(fail);
 });
-$('fp-diffonly').addEventListener('change', () => renderCompare());
+$('fp-diffonly').addEventListener('change', () => {
+    renderCompare();
+    if (cmp.on) pushState();
+});
 $('fp-view').addEventListener('click', (event) => {
     const button = event.target.closest('.fp-leg');
     if (!button) return;
     if (!cmpHidden.delete(button.dataset.kind)) cmpHidden.add(button.dataset.kind);
+    pushState();
     renderCompare();
 });
 $('fp-date2').addEventListener('change', () => showCompare().catch(fail));
@@ -536,6 +552,7 @@ async function initialize() {
     if (params.get('compare') === '1') {
         setCompare(true);
         $('fp-date2').value = constrainDate(params.get('date2') || $('fp-date2').value);
+        restoreCompareFilters(params);
         showCompare(false).catch(fail);
         return;
     }
