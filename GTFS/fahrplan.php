@@ -46,6 +46,7 @@ try {
     $window = $pdo->query('SELECT MIN(date) AS f, MAX(date) AS t FROM service_dates')->fetch();
     $iso = fn($d) => preg_replace('/^(\d{4})(\d\d)(\d\d)$/', '$1-$2-$3', (string)$d);
     $windowOut = ['from' => $iso($window['f']), 'to' => $iso($window['t'])];
+    if (isset($_GET['meta'])) respond(['window' => $windowOut]);
 
     $agencies = [];
     foreach ($pdo->query('SELECT agency_id, agency_name FROM agencies') as $a) $agencies[$a['agency_id']] = $a['agency_name'];

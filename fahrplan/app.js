@@ -23,6 +23,8 @@ const state = {
     trip: params.get('trip') || '',
     tripId: params.get('id') || '',
 };
+let availableWindow;
+let availableWindowPromise;
 
 async function load(query) {
     const response = await fetch(`${ENDPOINT}?${new URLSearchParams(query)}`);
@@ -50,9 +52,37 @@ function pushState() {
 
 function syncForm() {
     $('fp-station').value = state.station;
+    state.date = constrainDate(state.date);
     $('fp-date').value = state.date;
     $('fp-time').value = state.time;
     document.querySelectorAll('.fp-modes [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+}
+
+function constrainDate(date) {
+    const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
+    if (!availableWindow) return value;
+    return value < availableWindow.from ? availableWindow.from : value > availableWindow.to ? availableWindow.to : value;
+}
+
+function initDateWindow() {
+    if (!availableWindowPromise) {
+        availableWindowPromise = load({ meta: '1' }).then(({ window }) => {
+            if (!window?.from || !window?.to || window.from > window.to) {
+                throw new Error('Für den Offline-Fahrplan sind keine verfügbaren Daten vorhanden.');
+            }
+            availableWindow = window;
+            ['fp-date', 'fp-date2'].forEach((id) => {
+                const input = $(id);
+                input.min = window.from;
+                input.max = window.to;
+                input.disabled = false;
+            });
+            state.date = constrainDate(state.date);
+            syncForm();
+            return window;
+        });
+    }
+    return availableWindowPromise;
 }
 
 function badge(row) {
@@ -100,6 +130,7 @@ function renderBoard() {
 }
 
 async function showBoard(push = true) {
+    await initDateWindow();
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen, Datum und Zeit setzen, GO.'); return; }
     syncForm();
     if (cmp.on) return showCompare();
@@ -112,6 +143,7 @@ async function showBoard(push = true) {
 
 // ---------- Trip ----------
 async function showTrip(push = true) {
+    await initDateWindow();
     syncForm();
     if (push) pushState();
     $('fp-view').innerHTML = note('Lade Fahrt…');
@@ -336,9 +368,13 @@ function renderCompare() {
 }
 
 async function showCompare() {
-    const date2 = $('fp-date2').value;
+    await initDateWindow();
+    state.date = constrainDate(state.date);
+    const date2Input = $('fp-date2');
+    if (!date2Input.value) { $('fp-view').innerHTML = note('Vergleichstag wählen.'); return; }
+    const date2 = constrainDate(date2Input.value);
+    date2Input.value = date2;
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen.'); return; }
-    if (!date2) { $('fp-view').innerHTML = note('Vergleichstag wählen.'); return; }
     $('fp-view').innerHTML = note('Lade Vergleich…');
     const q = { station: state.station, time: state.time, until: '23:59', mode: state.mode, limit: 1500 };
     const [a, b] = await Promise.all([load({ ...q, date: state.date }), load({ ...q, date: date2 })]);
@@ -395,7 +431,7 @@ function setCompare(on) {
     $('fp-compare').setAttribute('aria-pressed', String(on));
     $('fp-date2').hidden = !on;
     document.querySelector('.fp-diffonly').hidden = !on;
-    if (on && !$('fp-date2').value) $('fp-date2').value = shift($('fp-date').value || state.date, '12:00', 7 * 1440)[0];
+    if (on && !$('fp-date2').value) $('fp-date2').value = constrainDate(shift($('fp-date').value || state.date, '12:00', 7 * 1440)[0]);
 }
 
 $('fp-compare').addEventListener('click', () => {
@@ -416,6 +452,10 @@ $('fp-view').addEventListener('click', (event) => {
 $('fp-date2').addEventListener('change', () => showCompare().catch(fail));
 
 
-initDidokSources();
-syncForm();
-(state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
+async function initialize() {
+    await initDateWindow();
+    initDidokSources();
+    syncForm();
+    (state.trip || state.tripId ? showTrip(false) : showBoard(false)).catch(fail);
+}
+initialize().catch(fail);
