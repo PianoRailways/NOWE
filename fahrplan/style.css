@@ -34,6 +34,8 @@
 .fp-table .fp-time small { display: block; font-weight: 400; font-size: .7rem; color: var(--text-via); }
 .fp-table .fp-line { width: 92px; text-align: center; }
 .fp-trip-link { display: inline-flex; color: inherit; text-decoration: none; }
+.fp-line-change { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.fp-line-change > span { color: var(--text-dim); font-size: .65rem; line-height: 1; }
 .fp-table .fp-line small { display: block; margin-top: 2px; color: var(--text-dim); font: .72rem Consolas, monospace; text-align: center; }
 .fp-table .fp-dest small { display: block; color: var(--text-dim); font-size: .72rem; }
 .fp-table .fp-track { width: 52px; text-align: right; font-weight: 600; white-space: nowrap; }
