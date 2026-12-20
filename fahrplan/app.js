@@ -56,7 +56,7 @@ function syncForm() {
 }
 
 function badge(row) {
-    const { category, line } = gtfsLine({ shortName: row.line, routeType: row.routeType });
+    const { category, line } = gtfsLine({ shortName: row.line, routeDesc: row.routeDesc, routeType: row.routeType });
     const type = getLineType({ category, line, operatorRef: row.agencyId, operatorName: row.operator });
     const typeCategory = category.replace(/[0-9\s]/g, '').trim().toUpperCase();
     const dataLine = type === `${typeCategory}${line.toUpperCase()}` ? '' : line;

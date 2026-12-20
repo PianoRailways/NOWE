@@ -45,8 +45,20 @@ function categoryFromRouteType(routeType) {
     return '';
 }
 
-export function gtfsLine({ shortName = '', routeType = '' } = {}) {
+export function gtfsLine({ shortName = '', routeDesc = '', routeType = '' } = {}) {
     const short = String(shortName || '').trim();
+    const desc = String(routeDesc || '').trim();
+    const descCategory = /^[A-Za-z]{1,5}$/.test(desc)
+        ? desc.toUpperCase()
+        : /^panorama[\s-]*express$/i.test(desc) ? 'PE' : '';
+    if (descCategory) {
+        const line = short.replace(/\s+/g, '');
+        return {
+            category: descCategory,
+            line: line.toUpperCase().startsWith(descCategory) ? line.slice(descCategory.length) : line,
+        };
+    }
+
     const namedLine = short.match(/^([A-Za-z]+)\s*(\S.*)$/);
     if (namedLine) {
         return { category: namedLine[1].toUpperCase(), line: namedLine[2].replace(/\s+/g, '') };

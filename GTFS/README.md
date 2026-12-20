@@ -16,3 +16,5 @@ Haltestellennamen: aus `stop_name` in `stops.txt` entsteht die Tabelle `stop_nam
 `fahrplan.php` liefert den Soll-Fahrplan ohne API (nur Bahn, nur Importfenster) als JSON für das Modul `fahrplan/`: `?station=NAME&date=JJJJ-MM-TT&time=HH:MM&mode=dep|arr&limit=40` für Abfahrts- und Ankunftstafeln, `?sjyid=...&date=...` (oder `?id=...`) für eine Fahrt mit allen Halten, `?q=...` für Namensvorschläge. Liest `stop_trips`, `service_dates` und `sig_detail`, braucht also `COMPARE_STOP_TIMES = true` beim Import. Fahrten nach Mitternacht (Zeiten ab 24:00) erscheinen am Folgetag, in der Antwort steht der Betriebstag als `tripDate`.
 
 `fahrplan.php` nimmt zusätzlich `until=HH:MM` (Ende des Zeitfensters, dann bis zu 1500 Zeilen). Der Tagesvergleich in `fahrplan/` nutzt das: dieselbe Tafel an zwei Tagen, Zuordnung der Züge über Zugnummer und Betreiber, markiert werden Züge nur an einem Tag, andere Zeiten und andere Gleise.
+
+Der GTFS-Import übernimmt `routes.route_desc` als Gattung für die Badge-Klassifizierung (z. B. PE für PanoramaExpress), sofern der Feed sie liefert. Nach dieser Schemaänderung muss die Datenbank neu importiert werden.

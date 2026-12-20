@@ -49,6 +49,8 @@ try {
 
     $agencies = [];
     foreach ($pdo->query('SELECT agency_id, agency_name FROM agencies') as $a) $agencies[$a['agency_id']] = $a['agency_name'];
+    $tripCols = array_column($pdo->query('PRAGMA table_info(trips)')->fetchAll(), 'name');
+    $routeDescCol = in_array('route_desc', $tripCols, true) ? 't.route_desc' : "'' AS route_desc";
     $labelStmt = $pdo->prepare('SELECT label FROM platforms WHERE base = ? AND track = ?');
     $labels = [];
     $trackLabel = function (string $base, string $track) use ($labelStmt, &$labels): string {
@@ -86,7 +88,7 @@ try {
     $sjyid = trim((string)($_GET['sjyid'] ?? ''));
     $id = (string)($_GET['id'] ?? '');
     if ($sjyid !== '' || $id !== '') {
-        $cols = 't.rowid AS id, t.trip_short_name, t.destination, t.sjyid, t.agency_id, t.route_short_name, t.route_type, t.sig_detail';
+        $cols = 't.rowid AS id, t.trip_short_name, t.destination, t.sjyid, t.agency_id, t.route_short_name, t.route_type, ' . $routeDescCol . ', t.sig_detail';
         if ($sjyid !== '') {
             $stmt = $pdo->prepare("SELECT $cols FROM trips t JOIN service_dates d ON d.service_id = t.service_id AND d.date = ? WHERE t.sjyid = ? LIMIT 1");
             $stmt->execute([(int)str_replace('-', '', $date), $sjyid]);
@@ -118,7 +120,7 @@ try {
             'date' => $date, 'window' => $windowOut,
             'trip' => [
                 'id' => (int)$trip['id'], 'sjyid' => $trip['sjyid'], 'number' => $trip['trip_short_name'],
-                'line' => $trip['route_short_name'], 'routeType' => $trip['route_type'], 'destination' => $trip['destination'],
+                'line' => $trip['route_short_name'], 'routeType' => $trip['route_type'], 'routeDesc' => $trip['route_desc'], 'destination' => $trip['destination'],
                 'operator' => $agencies[$trip['agency_id']] ?? '', 'agencyId' => $trip['agency_id'],
             ],
             'stops' => $stops,
@@ -142,7 +144,7 @@ try {
 
     // Vortag (Zeiten ab 24:00), gewählter Tag und Folgetag (für Zeiten kurz vor Mitternacht)
     $query = $pdo->prepare("
-        SELECT t.rowid AS id, t.trip_short_name, t.destination, t.sjyid, t.agency_id, t.route_short_name, t.route_type, t.sig_detail
+        SELECT t.rowid AS id, t.trip_short_name, t.destination, t.sjyid, t.agency_id, t.route_short_name, t.route_type, $routeDescCol, t.sig_detail
         FROM stop_trips s
         JOIN trips t ON t.rowid = s.trip
         JOIN service_dates d ON d.service_id = t.service_id AND d.date = ?
@@ -166,7 +168,7 @@ try {
                 $rows[] = [
                     '_t' => $abs,
                     'id' => (int)$t['id'], 'sjyid' => $t['sjyid'], 'number' => $t['trip_short_name'],
-                    'line' => $t['route_short_name'], 'routeType' => $t['route_type'], 'destination' => $t['destination'],
+                    'line' => $t['route_short_name'], 'routeType' => $t['route_type'], 'routeDesc' => $t['route_desc'], 'destination' => $t['destination'],
                     'operator' => $agencies[$t['agency_id']] ?? '', 'agencyId' => $t['agency_id'],
                     'date' => shiftDate($day, intdiv($main, 86400)),
                     'tripDate' => $day,
