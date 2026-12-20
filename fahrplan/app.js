@@ -290,6 +290,7 @@ function cmpRows(rows) {
 const CMP_KINDS = {
     'only-a': 'Nur am ersten Tag',
     'only-b': 'Nur am zweiten Tag',
+    renumbered: 'Andere Zugnummer (vermutet)',
     later: 'Später am zweiten Tag',
     earlier: 'Früher am zweiten Tag',
     track: 'Anderes Gleis',
@@ -316,7 +317,7 @@ function renderCompare() {
     const body = shown.map(({ x, y, kinds }) => {
         const r = x || y;
         return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
-            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
+            <td class="fp-line">${badge(r)}<small>${kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number)}</small></td>
             <td class="fp-dest">${esc(r.destination)}</td>
             <td class="fp-a">${cell(x, y, 'a')}</td>
             <td class="fp-b">${cell(y, x, 'b')}</td>
@@ -338,7 +339,36 @@ async function showCompare() {
     const A = cmpRows(a.rows);
     const B = cmpRows(b.rows);
     cmpDates = [state.date, date2];
-    cmpItems = [...new Set([...A.keys(), ...B.keys()])].map((k) => {
+    // Zug nur an einem Tag: gibt es am anderen Tag dieselbe Linie, dasselbe Ziel und fast dieselbe Zeit unter anderer Nummer?
+    const onlyA = [...A.keys()].filter((k) => !B.has(k));
+    const onlyB = [...B.keys()].filter((k) => !A.has(k));
+    const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const candidates = [];
+    for (const ka of onlyA) for (const kb of onlyB) {
+        const x = A.get(ka);
+        const y = B.get(kb);
+        if (x.line !== y.line || x.destination !== y.destination) continue;
+        const dt = Math.abs(minutes(x.time) - minutes(y.time));
+        if (dt > 10) continue;
+        candidates.push({ ka, kb, score: dt + (x.track === y.track ? 0 : 5) });
+    }
+    candidates.sort((p, q2) => p.score - q2.score);
+    const renamed = new Map();
+    const usedB = new Set();
+    for (const c of candidates) {
+        if (renamed.has(c.ka) || usedB.has(c.kb)) continue;
+        renamed.set(c.ka, c.kb);
+        usedB.add(c.kb);
+    }
+    cmpItems = [...new Set([...A.keys(), ...B.keys()])].filter((k) => !usedB.has(k)).map((k) => {
+        if (renamed.has(k)) {
+            const x = A.get(k);
+            const y = B.get(renamed.get(k));
+            const kinds = ['renumbered'];
+            if (x.time !== y.time) kinds.push(y.time > x.time ? 'later' : 'earlier');
+            if (x.track !== y.track) kinds.push('track');
+            return { x, y, kinds, sort: x.time };
+        }
         const x = A.get(k);
         const y = B.get(k);
         const kinds = [];
