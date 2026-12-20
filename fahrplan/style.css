@@ -1,3 +1,4 @@
+#live-clock { text-decoration: none; }
 .fp-form { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px max(14px, env(safe-area-inset-left)) 0; }
 .fp-form input, .fp-form button { font-family: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--board-row); color: var(--text-main); }
 .fp-search { position: relative; flex: 1 1 200px; }

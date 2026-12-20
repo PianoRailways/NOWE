@@ -45,7 +45,7 @@ function shift(date, time, minutes) {
 
 function pushState() {
     const q = state.trip || state.tripId
-        ? state.trip ? { trip: state.trip, date: state.date } : { id: state.tripId, date: state.date }
+        ? state.trip ? { trip: state.trip, date: state.date, time: state.time } : { id: state.tripId, date: state.date, time: state.time }
         : { station: state.station, date: state.date, time: state.time, mode: state.mode, ...(state.hl ? { hl: state.hl } : {}) };
     history.pushState(null, '', `?${new URLSearchParams(q)}`);
 }
@@ -98,7 +98,7 @@ function badge(row) {
 
 const tripKey = (row) => row.sjyid || `id:${row.id}`;
 const tripQuery = (row) => row.sjyid ? `trip=${encodeURIComponent(row.sjyid)}` : `id=${row.id}`;
-const tripHref = (row) => `?${tripQuery(row)}&date=${encodeURIComponent(row.tripDate || state.date)}`;
+const tripHref = (row) => `?${tripQuery(row)}&date=${encodeURIComponent(row.tripDate || state.date)}&time=${encodeURIComponent(row.time || state.time)}`;
 const linkedBadge = (row) => `<a class="fp-trip-link" href="${esc(tripHref(row))}" aria-label="Fahrt ${esc(row.number)} öffnen">${badge(row)}</a>`;
 
 function renderTripChain(stops) {
@@ -271,7 +271,14 @@ function choose(name) {
 $('fp-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const value = $('fp-station').value.trim();
-    if (!value) return;
+    if (!value) {
+        if (state.trip || state.tripId) {
+            state.date = $('fp-date').value || state.date;
+            state.time = $('fp-time').value || state.time;
+            showTrip().catch(fail);
+        }
+        return;
+    }
     closeDropdown();
     if (value === state.station) return openBoard(value);
     try {
@@ -314,7 +321,7 @@ $('fp-view').addEventListener('click', (event) => {
         if (more.dataset.act === 'back') return history.back();
         if (more.dataset.act === 'later') state.limit += PAGE;
         else [state.date, state.time] = shift(state.date, state.time, -60);
-        showBoard(false).catch(fail);
+        showBoard().catch(fail);
         return;
     }
     if (event.target.closest('.fp-trip-link')) return;
