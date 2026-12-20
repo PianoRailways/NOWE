@@ -25,7 +25,8 @@
 .fp-table .fp-time { width: 58px; font: 600 1rem monospace; white-space: nowrap; }
 .fp-table .fp-time small { display: block; font-weight: 400; font-size: .7rem; color: var(--text-via); }
 .fp-table .fp-line { width: 92px; }
-.fp-table .fp-line small { display: block; margin-top: 2px; color: var(--text-dim); font-size: .72rem; }
+.line-container { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.journey-num { font-size: .8em; color: white; font-family: monospace; text-align: center; letter-spacing: .04em; }
 .fp-table .fp-dest small { display: block; color: var(--text-dim); font-size: .72rem; }
 .fp-table .fp-track { width: 52px; text-align: right; font-weight: 600; white-space: nowrap; }
 .fp-day td { padding: 6px 10px; background: var(--header-bg); color: var(--text-via); font-size: .8rem; font-weight: 600; }

@@ -1,6 +1,6 @@
 // Soll-Fahrplan aus der GTFS-Datenbank, ohne API (GTFS/fahrplan.php). Abfahrts-/Ankunftstafel und Trip.
 import { initDidokSources, resolveAbbreviations } from '../script/didok-sources.js';
-import { getLineType } from '../shared/line-type.js';
+import { getLineType, getLineLabel, gtfsLine } from '../shared/line-type.js';
 
 const ENDPOINT = '../GTFS/fahrplan.php';
 const PAGE = 40;
@@ -55,9 +55,18 @@ function syncForm() {
     document.querySelectorAll('.fp-modes [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
 }
 
+// Gleiche Regeln wie bei den Abfahrten (shared/line-type.js): Kategorie, Farbe (data-type), Beschriftung.
+// Attribute operator und data-line braucht line-badge.css für einzelne Sonderfälle (Forchbahn, Linie E).
 function badge(row) {
-    const type = getLineType({ category: row.line, line: row.line, operatorRef: row.agencyId, operatorName: row.operator });
-    return `<span class="line-badge" data-type="${esc(type)}">${esc(row.line || row.number)}</span>`;
+    const { cat, line } = gtfsLine({ shortName: row.line, routeDesc: row.routeDesc, routeType: row.routeType });
+    const type = getLineType({ category: cat, line, operatorRef: row.agencyId, operatorName: row.operator });
+    const label = getLineLabel({ category: cat, line, lineType: type });
+    return `<span class="line-badge" data-type="${esc(type)}" operator="${esc(row.operator)}" data-line="${esc(line)}">${esc(label || row.number)}</span>`;
+}
+
+// Badge mit Zugnummer darunter, wie in der Abfahrtstabelle
+function lineCell(row, numberHtml = esc(row.number)) {
+    return `<div class="line-container">${badge(row)}<div class="journey-num">${numberHtml}</div></div>`;
 }
 
 const tripKey = (row) => row.sjyid || `id:${row.id}`;
@@ -82,7 +91,7 @@ function renderBoard() {
         const restrict = state.mode === 'dep' && !r.boarding ? 'nur Aussteigen' : state.mode === 'arr' && !r.alighting ? 'nur Einsteigen' : '';
         return `${day}<tr class="fp-row ${state.hl && tripKey(r) === state.hl ? 'fp-hl' : ''}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
             <td class="fp-time">${esc(r.time)}${other ? `<small>${esc(other)}</small>` : ''}</td>
-            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
+            <td class="fp-line">${lineCell(r)}</td>
             <td class="fp-dest">${esc(r.destination)}${restrict ? `<small>${restrict}</small>` : ''}${r.operator ? `<small>${esc(r.operator)}</small>` : ''}</td>
             <td class="fp-track">${esc(r.track)}</td>
         </tr>`;
@@ -131,7 +140,7 @@ async function showTrip(push = true) {
     state.tripKey = tripKey({ sjyid: t.sjyid, id: t.id });
     $('fp-view').innerHTML = `<div class="fp-trip-head">
             <button type="button" class="fp-back" data-act="back">‹ Zurück</button>
-            ${badge({ line: t.line, number: t.number, agencyId: t.agencyId, operator: t.operator })}
+            ${lineCell({ line: t.line, routeType: t.routeType, routeDesc: t.routeDesc, number: t.number, agencyId: t.agencyId, operator: t.operator })}
             <span class="fp-dest-title">${esc(t.number)} nach ${esc(t.destination)}</span>
             <small>${esc(t.operator)} · ${esc(weekday(data.date))} · Soll-Fahrplan</small>
         </div>
@@ -317,7 +326,7 @@ function renderCompare() {
     const body = shown.map(({ x, y, kinds }) => {
         const r = x || y;
         return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
-            <td class="fp-line">${badge(r)}<small>${kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number)}</small></td>
+            <td class="fp-line">${lineCell(r, kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number))}</td>
             <td class="fp-dest">${esc(r.destination)}</td>
             <td class="fp-a">${cell(x, y, 'a')}</td>
             <td class="fp-b">${cell(y, x, 'b')}</td>
