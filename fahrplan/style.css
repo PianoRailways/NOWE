@@ -22,9 +22,13 @@
 .fp-table tr.fp-row:nth-child(odd) { background: var(--board-alt); }
 .fp-table tr.fp-row:nth-child(even) { background: var(--board-row); }
 .fp-table tr.fp-hl { outline: 2px solid var(--plat-change); outline-offset: -2px; }
+.fp-table tr.fp-expanded { background: var(--board-alt) !important; }
+.fp-chain-row { background: var(--board-alt) !important; }
+.fp-chain-row > td { padding: 0 !important; }
 .fp-table .fp-time { width: 58px; font: 600 1rem monospace; white-space: nowrap; }
 .fp-table .fp-time small { display: block; font-weight: 400; font-size: .7rem; color: var(--text-via); }
 .fp-table .fp-line { width: 92px; }
+.fp-trip-link { display: inline-flex; color: inherit; text-decoration: none; }
 .fp-table .fp-line small { display: block; margin-top: 2px; color: var(--text-dim); font-size: .72rem; }
 .fp-table .fp-dest small { display: block; color: var(--text-dim); font-size: .72rem; }
 .fp-table .fp-track { width: 52px; text-align: right; font-weight: 600; white-space: nowrap; }
@@ -34,9 +38,9 @@
 .fp-trip-head .fp-dest-title { font-size: 1.05rem; font-weight: 600; }
 .fp-trip-head small { flex-basis: 100%; color: var(--text-dim); }
 .fp-back { padding: 6px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--board-row); color: var(--text-main); font: inherit; cursor: pointer; }
-#fp-chain .formation-stop-row { cursor: pointer; }
-#fp-chain .formation-stop.fp-here .stop-name { font-weight: 700; }
-#fp-chain .no-stop { color: var(--text-dim); }
+.fp-trip-chain .formation-stop-row { cursor: pointer; }
+.fp-trip-chain .formation-stop.fp-here .stop-name { font-weight: 700; }
+.fp-trip-chain .no-stop { color: var(--text-dim); }
 
 #fp-date2[hidden], .fp-diffonly[hidden] { display: none; }
 .fp-diffonly { font-size: .85rem; color: var(--text-via); display: inline-flex; align-items: center; gap: 4px; }

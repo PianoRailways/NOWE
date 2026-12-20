@@ -98,12 +98,76 @@ function badge(row) {
 
 const tripKey = (row) => row.sjyid || `id:${row.id}`;
 const tripQuery = (row) => row.sjyid ? `trip=${encodeURIComponent(row.sjyid)}` : `id=${row.id}`;
+const tripHref = (row) => `?${tripQuery(row)}&date=${encodeURIComponent(row.tripDate || state.date)}`;
+const linkedBadge = (row) => `<a class="fp-trip-link" href="${esc(tripHref(row))}" aria-label="Fahrt ${esc(row.number)} öffnen">${badge(row)}</a>`;
+
+function renderTripChain(stops) {
+    const last = stops.length - 1;
+    const rows = stops.map((s, i) => {
+        const cls = ['formation-stop', i === 0 ? 'formation-stop--first' : '', i === last ? 'formation-stop--last' : ''].filter(Boolean).join(' ');
+        const arr = i === 0 ? '' : `<div class="time-row"><span class="ps-time ps-time--arr">${esc(s.arrival)}</span></div>`;
+        const dep = i === last ? '' : `<div class="time-row"><span class="ps-time ps-time--dep">${esc(s.departure)}</span></div>`;
+        const noteText = !s.pickup && !s.dropoff ? '<small class="no-stop">kein Halt</small>' : !s.pickup && i !== last ? '<small class="no-stop">nur Aussteigen</small>' : !s.dropoff && i !== 0 ? '<small class="no-stop">nur Einsteigen</small>' : '';
+        return `<section class="${cls}" data-name="${esc(s.name)}" data-date="${esc(i === 0 ? s.departureDate : s.arrivalDate)}" data-time="${esc(i === 0 ? s.departure : s.arrival)}">
+            <div class="formation-stop-row">
+                <span class="chain-times">${arr}${dep}</span>
+                <span class="chain-marker"><span class="chain-dot"></span></span>
+                <span class="chain-stop-text"><span class="stop-name">${esc(s.name)}</span>${noteText}</span>
+                <span class="chain-quay">${s.track ? `<span class="current-quay">${esc(s.track)}</span>` : ''}</span>
+                <span></span>
+            </div>
+        </section>`;
+    }).join('');
+    return `<div class="stop-chain stop-chain--board fp-trip-chain">${rows}</div>`;
+}
+
+let expandedRow = null;
+let expansionSequence = 0;
+
+function closeExpandedRow() {
+    expansionSequence++;
+    if (!expandedRow) return;
+    const chainRow = expandedRow.nextElementSibling;
+    if (chainRow?.classList.contains('fp-chain-row')) chainRow.remove();
+    expandedRow.classList.remove('fp-expanded');
+    expandedRow = null;
+}
+
+async function toggleRow(row) {
+    if (expandedRow === row) {
+        closeExpandedRow();
+        return;
+    }
+    closeExpandedRow();
+    const request = ++expansionSequence;
+    const chainRow = document.createElement('tr');
+    chainRow.className = 'fp-chain-row';
+    chainRow.innerHTML = `<td colspan="4">${note('Lade Fahrt…')}</td>`;
+    row.after(chainRow);
+    expandedRow = row;
+    row.classList.add('fp-expanded');
+
+    const query = new URLSearchParams(row.dataset.q);
+    const trip = query.get('trip');
+    try {
+        const data = await load(trip
+            ? { sjyid: trip, date: row.dataset.date }
+            : { id: query.get('id'), date: row.dataset.date });
+        if (expandedRow !== row || request !== expansionSequence) return;
+        state.tripKey = tripKey(data.trip);
+        chainRow.innerHTML = `<td colspan="4">${renderTripChain(data.stops)}</td>`;
+    } catch (error) {
+        if (expandedRow !== row || request !== expansionSequence) return;
+        chainRow.innerHTML = `<td colspan="4">${note(error.message)}</td>`;
+    }
+}
 
 // ---------- Tafel ----------
 const cmp = { on: false };
 let boardRows = [];
 
 function renderBoard() {
+    closeExpandedRow();
     const rows = boardRows;
     if (!rows.length) {
         $('fp-view').innerHTML = note(`Keine ${state.mode === 'dep' ? 'Abfahrten' : 'Ankünfte'} ab ${state.time} am ${fmtDate(state.date)}.`)
@@ -118,7 +182,7 @@ function renderBoard() {
         const restrict = state.mode === 'dep' && !r.boarding ? 'nur Aussteigen' : state.mode === 'arr' && !r.alighting ? 'nur Einsteigen' : '';
         return `${day}<tr class="fp-row ${state.hl && tripKey(r) === state.hl ? 'fp-hl' : ''}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
             <td class="fp-time">${esc(r.time)}${other ? `<small>${esc(other)}</small>` : ''}</td>
-            <td class="fp-line">${badge(r)}<small>${esc(r.number)}</small></td>
+            <td class="fp-line">${linkedBadge(r)}<small>${esc(r.number)}</small></td>
             <td class="fp-dest">${esc(r.destination)}${restrict ? `<small>${restrict}</small>` : ''}${r.operator ? `<small>${esc(r.operator)}</small>` : ''}</td>
             <td class="fp-track">${esc(r.track)}</td>
         </tr>`;
@@ -131,6 +195,7 @@ function renderBoard() {
 
 async function showBoard(push = true) {
     await initDateWindow();
+    closeExpandedRow();
     if (!state.station) { $('fp-view').innerHTML = note('Bahnhof wählen, Datum und Zeit setzen, GO.'); return; }
     syncForm();
     if (cmp.on) return showCompare();
@@ -144,28 +209,12 @@ async function showBoard(push = true) {
 // ---------- Trip ----------
 async function showTrip(push = true) {
     await initDateWindow();
+    closeExpandedRow();
     syncForm();
     if (push) pushState();
     $('fp-view').innerHTML = note('Lade Fahrt…');
     const data = await load(state.trip ? { sjyid: state.trip, date: state.date } : { id: state.tripId, date: state.date });
     const t = data.trip;
-    const last = data.stops.length - 1;
-    const chain = data.stops.map((s, i) => {
-        const cls = ['formation-stop', i === 0 ? 'formation-stop--first' : '', i === last ? 'formation-stop--last' : ''].filter(Boolean).join(' ');
-        const arr = i === 0 ? '' : `<div class="time-row"><span class="ps-time ps-time--arr">${esc(s.arrival)}</span></div>`;
-        const dep = i === last ? '' : `<div class="time-row"><span class="ps-time ps-time--dep">${esc(s.departure)}</span></div>`;
-        const note = !s.pickup && !s.dropoff ? '<small class="no-stop">kein Halt</small>' : !s.pickup && i !== last ? '<small class="no-stop">nur Aussteigen</small>' : !s.dropoff && i !== 0 ? '<small class="no-stop">nur Einsteigen</small>' : '';
-        // Klick: Tafel dieses Halts, Zeit = Ankunft (am Ziel der Fahrt) bzw. Abfahrt
-        return `<section class="${cls}" data-name="${esc(s.name)}" data-date="${esc(i === 0 ? s.departureDate : s.arrivalDate)}" data-time="${esc(i === 0 ? s.departure : s.arrival)}">
-            <div class="formation-stop-row">
-                <span class="chain-times">${arr}${dep}</span>
-                <span class="chain-marker"><span class="chain-dot"></span></span>
-                <span class="chain-stop-text"><span class="stop-name">${esc(s.name)}</span>${note}</span>
-                <span class="chain-quay">${s.track ? `<span class="current-quay">${esc(s.track)}</span>` : ''}</span>
-                <span></span>
-            </div>
-        </section>`;
-    }).join('');
     state.tripKey = tripKey({ sjyid: t.sjyid, id: t.id });
     $('fp-view').innerHTML = `<div class="fp-trip-head">
             <button type="button" class="fp-back" data-act="back">‹ Zurück</button>
@@ -173,7 +222,7 @@ async function showTrip(push = true) {
             <span class="fp-dest-title">${esc(t.number)} nach ${esc(t.destination)}</span>
             <small>${esc(t.operator)} · ${esc(weekday(data.date))} · Soll-Fahrplan</small>
         </div>
-        <div class="stop-chain stop-chain--board" id="fp-chain">${chain}</div>`;
+        ${renderTripChain(data.stops)}`;
 }
 
 // ---------- Eingabe ----------
@@ -268,17 +317,14 @@ $('fp-view').addEventListener('click', (event) => {
         showBoard(false).catch(fail);
         return;
     }
+    if (event.target.closest('.fp-trip-link')) return;
     const row = event.target.closest('.fp-row');
     if (row) {
-        const q = new URLSearchParams(row.dataset.q);
-        state.trip = q.get('trip') || '';
-        state.tripId = q.get('id') || '';
-        state.date = row.dataset.date;
-        showTrip().catch(fail);
+        toggleRow(row);
         return;
     }
     // Unterwegshalt: Tafel dieses Halts ab Ankunft der Fahrt, die Fahrt ist markiert
-    const stop = event.target.closest('#fp-chain .formation-stop');
+    const stop = event.target.closest('.fp-trip-chain .formation-stop');
     if (stop) {
         state.hl = state.tripKey;
         state.trip = '';
@@ -339,6 +385,7 @@ let cmpItems = [];
 let cmpDates = ['', ''];
 
 function renderCompare() {
+    closeExpandedRow();
     const [d1, d2] = cmpDates;
     const kindsOf = (i) => i.kinds;
     const present = Object.keys(CMP_KINDS).filter((k) => cmpItems.some((i) => kindsOf(i).includes(k)));
@@ -355,7 +402,7 @@ function renderCompare() {
     const body = shown.map(({ x, y, kinds }) => {
         const r = x || y;
         return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}">
-            <td class="fp-line">${badge(r)}<small>${kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number)}</small></td>
+            <td class="fp-line">${linkedBadge(r)}<small>${kinds[0] === 'renumbered' ? `${esc(x.number)} → ${esc(y.number)}` : esc(r.number)}</small></td>
             <td class="fp-dest">${esc(r.destination)}</td>
             <td class="fp-a">${cell(x, y, 'a')}</td>
             <td class="fp-b">${cell(y, x, 'b')}</td>
