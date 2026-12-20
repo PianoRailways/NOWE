@@ -423,6 +423,7 @@ const CMP_KINDS = {
     'only-a': 'Nur am ersten Tag',
     'only-b': 'Nur am zweiten Tag',
     renumbered: 'Andere Zugnummer (vermutet)',
+    destination: 'Anderes Fahrtziel',
     later: 'Später am zweiten Tag',
     earlier: 'Früher am zweiten Tag',
     track: 'Anderes Gleis',
@@ -465,7 +466,7 @@ function renderCompare() {
         const lineContent = lineChanged
             ? `<span class="fp-line-change">${linkedBadge(x)}<span>→</span>${linkedBadge(y)}</span>`
             : linkedBadge(r);
-        const destination = kinds.includes('renumbered') && x.destination !== y.destination
+        const destination = x && y && x.destination !== y.destination
             ? `${x.destination} → ${y.destination}`
             : r.destination;
         return `<tr class="fp-row fp-k-${kinds[0]}" data-q="${esc(tripQuery(r))}" data-date="${esc(r.tripDate)}" data-operator-name="${esc(operatorNames)}" data-operator-ref="${esc(operatorRefs)}">
@@ -537,6 +538,7 @@ async function showCompare(push = true) {
             const x = A.get(k);
             const y = B.get(renamed.get(k));
             const kinds = ['renumbered'];
+            if (x.destination !== y.destination) kinds.push('destination');
             if (x.time !== y.time) kinds.push(y.time > x.time ? 'later' : 'earlier');
             if (x.track !== y.track) kinds.push('track');
             return { x, y, kinds, sort: x.time };
@@ -547,6 +549,7 @@ async function showCompare(push = true) {
         if (!y) kinds.push('only-a');
         else if (!x) kinds.push('only-b');
         else {
+            if (x.destination !== y.destination) kinds.push('destination');
             if (x.time !== y.time) kinds.push(y.time > x.time ? 'later' : 'earlier');
             if (x.track !== y.track) kinds.push('track');
             if (!kinds.length) kinds.push('same');
