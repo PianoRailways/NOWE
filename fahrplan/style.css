@@ -28,9 +28,9 @@
 .fp-chain-row > td { padding: 0 !important; }
 .fp-table .fp-time { width: 58px; font: 600 1rem monospace; white-space: nowrap; }
 .fp-table .fp-time small { display: block; font-weight: 400; font-size: .7rem; color: var(--text-via); }
-.fp-table .fp-line { width: 92px; }
+.fp-table .fp-line { width: 92px; text-align: center; }
 .fp-trip-link { display: inline-flex; color: inherit; text-decoration: none; }
-.fp-table .fp-line small { display: block; margin-top: 2px; color: var(--text-dim); font-size: .72rem; }
+.fp-table .fp-line small { display: block; margin-top: 2px; color: var(--text-dim); font: .72rem Consolas, monospace; text-align: center; }
 .fp-table .fp-dest small { display: block; color: var(--text-dim); font-size: .72rem; }
 .fp-table .fp-track { width: 52px; text-align: right; font-weight: 600; white-space: nowrap; }
 .fp-day td { padding: 6px 10px; background: var(--header-bg); color: var(--text-via); font-size: .8rem; font-weight: 600; }
@@ -45,7 +45,7 @@
 
 #fp-date2[hidden], .fp-diffonly[hidden] { display: none; }
 .fp-diffonly { font-size: .85rem; color: var(--text-via); display: inline-flex; align-items: center; gap: 4px; }
-.fp-cmp td.fp-a, .fp-cmp td.fp-b { width: 70px; font: .9rem monospace; white-space: nowrap; }
+.fp-cmp td.fp-a, .fp-cmp td.fp-b { width: 70px; font: inherit; white-space: nowrap; }
 .fp-cmp td small { display: block; color: var(--text-dim); font-size: .7rem; }
 .fp-cmp thead td { font-weight: 700; color: var(--text-via); }
 .fp-cmp-sum { padding: 10px 14px 0; font-size: .85rem; color: var(--text-via); }
