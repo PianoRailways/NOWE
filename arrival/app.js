@@ -1104,7 +1104,7 @@ window.addEventListener('popstate', () => {
     if (STOP_ID) loadBoard();
 });
 
-// ─── ZIELFILTER (hier: Herkunft) ─────────────────────────────────────────────
+// ─── FREITEXTFILTER (hier: Herkunft) ─────────────────────────────────────────
 
 function initDestFilter() {
     const destFilterEl = document.getElementById('destFilter');
@@ -1200,7 +1200,7 @@ function updateDestFilterDropdown() {
 }
 
 /**
- * Filtert nach Herkunft oder Via (inkl. DiDok-Kürzeln).
+ * Filtert nach Herkunft oder Via (inkl. DiDok-Kürzeln), Linie, Zugnummer und Betreiber.
  */
 function applyDestFilter() {
     const destFilterEl = document.getElementById('destFilter');
@@ -1221,9 +1221,12 @@ function applyDestFilter() {
         const compact = value => normalizeDestFilterValue(value).replace(/\s+/g, '');
         const lineQuery = compact(query);
         const trip = compact(tr.dataset.trip);
+        const operatorMatches = [tr.dataset.operatorName, tr.dataset.operatorRef]
+            .some(value => normalizeDestFilterValue(value).includes(normalizedQuery));
         const matches = terms.some(term => term.includes(normalizedQuery))
             || [tr.dataset.line, tr.dataset.lineLabel].some(value => compact(value) === lineQuery)
-            || (trip !== '' && (trip === lineQuery || (lineQuery.length >= 3 && trip.startsWith(lineQuery))));
+            || (trip !== '' && (trip === lineQuery || (lineQuery.length >= 3 && trip.startsWith(lineQuery))))
+            || operatorMatches;
         tr.classList.toggle('filtered-dest', !matches);
     });
     restripeRows();
