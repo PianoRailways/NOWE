@@ -843,119 +843,62 @@ function initStopSearch() {
             return;
         }
 
+        const token = ++searchToken; // veraltete Antworten werden verworfen
+
         searchDebounce = setTimeout(async () => {
             try {
                 await initDidokSources();
                 const didokResults = checkDidokMappings(q);
 
+                // Kürzel-Treffer sofort, API-Suche parallel im Hintergrund
+                const apiPromise = searchStops(q).catch(() => []);
+
+                const didokHtml = didokResults.map((r, index) => {
+                    const displayCode = q.toUpperCase() !== r.id.toUpperCase() ? q.toUpperCase() : '';
+                    return `
+                    <li data-id="${r.id}" data-name="${r.name}"${index > 0 ? ' data-resolve-name="1"' : ''} class="didok-match">
+                        <span class="dd-name">${r.name}</span>
+                        <span class="dd-code-center">${displayCode}</span>
+                        <span class="dd-id">${r.id}</span>
+                    </li>`;
+                }).join('');
+
                 if (didokResults.length > 0) {
                     console.log(`✓ didokmapping Match: "${q}" → ${didokResults.length} Treffer`, didokResults.map(r => r.name));
-                    // Der erste Treffer behält das Kürzel als ID, weitere werden beim Klick über den Namen aufgelöst
-                    dropdown.innerHTML = didokResults.map((didokResult, index) => {
-                        const displayCode = q.toUpperCase() !== didokResult.id.toUpperCase() ? q.toUpperCase() : '';
+                    dropdown.innerHTML = didokHtml;
+                    dropdown.classList.remove('hidden');
+                } else {
+                    console.log(`✗ didokmapping kein Match, warte auf API…`);
+                }
+
+                const results = await apiPromise;
+                if (token !== searchToken) return; // Eingabe hat sich inzwischen geändert
+
+                // Dubletten zum Kürzel-Treffer auslassen
+                const knownNames = new Set(didokResults.map(r => r.name));
+                const apiHtml = (results || [])
+                    .filter(r => !knownNames.has(r.name))
+                    .map(r => {
+                        const shortcut = findAbbreviationByName(r.name) || '';
                         return `
-                        <li data-id="${didokResult.id}" data-name="${didokResult.name}"${index > 0 ? ' data-resolve-name="1"' : ''} class="didok-match">
-                            <span class="dd-name">${didokResult.name}</span>
-                            <span class="dd-code-center">${displayCode}</span>
-                            <span class="dd-id">${didokResult.id}</span>
-                        </li>
-                    `;
-                    }).join('');
-                    dropdown.classList.remove('hidden');
-                    return;
-                }
-                
-                console.log(`✗ didokmapping kein Match, frage API…`);
-                const results = await searchStops(q);
-
-                if (!results || results.length === 0) {
-                    dropdown.innerHTML = '<li class="no-res">Keine Treffer</li>';
-                    dropdown.classList.remove('hidden');
-                    return;
-                }
-
-                dropdown.innerHTML = results.map(r => {
-                    let shortcut = '';
-                    
-                    shortcut = findAbbreviationByName(r.name) || '';
-
-                    return `
                         <li data-id="${r.ref}" data-name="${r.name}">
                             <span class="dd-name">${r.name}</span>
                             <span class="dd-code-center">${shortcut ? `(${shortcut})` : ''}</span>
                             <span class="dd-id">${r.ref}</span>
-                        </li>
-                    `;
-                }).join('');
+                        </li>`;
+                    }).join('');
 
+                if (!didokResults.length && !apiHtml) {
+                    dropdown.innerHTML = '<li class="no-res">Keine Treffer</li>';
+                } else {
+                    dropdown.innerHTML = didokHtml + apiHtml;
+                }
                 dropdown.classList.remove('hidden');
             } catch (err) {
                 console.error("Suche fehlgeschlagen:", err);
                 closeDropdown();
             }
         }, 300);
-    });
-
-    dropdown.addEventListener('click', async e => {
-        const li = e.target.closest('li');
-        if (!li || li.classList.contains('no-res')) return;
-
-        let stopId = li.dataset.id;
-        input.value = li.dataset.name;
-        closeDropdown();
-
-        // Weitere Treffer zu einem mehrdeutigen Kürzel: Kürzel allein wäre nicht eindeutig
-        if (li.dataset.resolveName) {
-            stopId = await resolveStopIdByName(li.dataset.name) || stopId;
-        }
-        STOP_ID = stopId;
-
-        updateUrlParams();
-        loadBoard();
-        updateFavHighlight();
-        startAutoRefresh();
-    });
-
-    input.addEventListener('keydown', async e => {
-        if (e.key === 'Enter') {
-            await initDidokSources();
-            const first = dropdown.querySelector('li:not(.no-res)');
-            if (first) {
-                STOP_ID     = first.dataset.id;
-                input.value = first.dataset.name;
-                closeDropdown();
-            } else {
-                const v = input.value.trim();
-                const didokResult = checkDidokMapping(v);
-                if (didokResult) {
-                    STOP_ID = didokResult.id;
-                    input.value = didokResult.name;
-                } else if (/^\d{7,8}$/.test(v)) {
-                    if (/^85\d{5}$/.test(v)) {
-                        STOP_ID = `ch:1:sloid:${v.substring(2)}`;
-                    } else {
-                        STOP_ID = v;
-                    }
-                }
-            }
-
-            if (STOP_ID) {
-                updateUrlParams();
-                initDidokSources().then(() => loadBoard());
-                updateFavHighlight();
-                startAutoRefresh();
-            }
-        }
-
-        if (e.key === 'Escape') {
-            closeDropdown();
-        }
-    });
-
-    document.addEventListener('click', e => {
-        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
-            closeDropdown();
-        }
     });
 }
 

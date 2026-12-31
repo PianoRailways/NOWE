@@ -1013,57 +1013,57 @@ function initStopSearch() {
             return;
         }
 
+        const token = ++searchToken; // veraltete Antworten werden verworfen
+
         searchDebounce = setTimeout(async () => {
             try {
                 await initDidokSources();
-                // 0. Gruppierte Suchbegriffe (groupedStations) stehen immer ganz oben
                 const groupHtml = groupSuggestionsHtml(q);
-                // 1. Zuerst in didokmapping prüfen (Exakter Match für Kürzel/Nummer)
+
+                // Kürzel-Treffer sofort, API-Suche parallel im Hintergrund
                 const didokResults = checkDidokMappings(q);
+                const apiPromise = searchStops(q).catch(() => []);
+
+                const didokHtml = didokResults.map((r, index) => {
+                    const displayCode = q.toUpperCase() !== r.id.toUpperCase() ? q.toUpperCase() : '';
+                    return `
+                    <li data-id="${r.id}" data-name="${r.name}"${index > 0 ? ' data-resolve-name="1"' : ''} class="didok-match">
+                        <span class="dd-name">${r.name}</span>
+                        <span class="dd-code-center">${displayCode}</span>
+                        <span class="dd-id">${r.id}</span>
+                    </li>`;
+                }).join('');
 
                 if (didokResults.length > 0) {
                     console.log(`✓ didokmapping Match: "${q}" → ${didokResults.length} Treffer`, didokResults.map(r => r.name));
-                    // Bei direktem Match ist die Eingabe oft das Kürzel selbst
-                    // Der erste Treffer behält das Kürzel als ID, weitere werden beim Klick über den Namen aufgelöst
-                    dropdown.innerHTML = groupHtml + didokResults.map((didokResult, index) => {
-                        const displayCode = q.toUpperCase() !== didokResult.id.toUpperCase() ? q.toUpperCase() : '';
+                    dropdown.innerHTML = groupHtml + didokHtml;
+                    dropdown.classList.remove('hidden');
+                } else {
+                    console.log(`✗ didokmapping kein Match, warte auf API…`);
+                }
+
+                const results = await apiPromise;
+                if (token !== searchToken) return; // Eingabe hat sich inzwischen geändert
+
+                // Dubletten zum Kürzel-Treffer auslassen
+                const knownNames = new Set(didokResults.map(r => r.name));
+                const apiHtml = (results || [])
+                    .filter(r => !knownNames.has(r.name))
+                    .map(r => {
+                        const shortcut = findAbbreviationByName(r.name) || '';
                         return `
-                        <li data-id="${didokResult.id}" data-name="${didokResult.name}"${index > 0 ? ' data-resolve-name="1"' : ''} class="didok-match">
-                            <span class="dd-name">${didokResult.name}</span>
-                            <span class="dd-code-center">${displayCode}</span>
-                            <span class="dd-id">${didokResult.id}</span>
-                        </li>
-                    `;
-                    }).join('');
-                    dropdown.classList.remove('hidden');
-                    return;
-                }
-                
-                // 2. Falls kein direkter Match: API-Suche mit DiDok-Ergänzung
-                console.log(`✗ didokmapping kein Match, frage API…`);
-                const results = await searchStops(q);
-
-                if (!results || results.length === 0) {
-                    dropdown.innerHTML = groupHtml || '<li class="no-res">Keine Treffer</li>';
-                    dropdown.classList.remove('hidden');
-                    return;
-                }
-
-                // Generiere Dropdown-Liste und suche für jeden API-Treffer das Kürzel
-                dropdown.innerHTML = groupHtml + results.map(r => {
-                    let shortcut = '';
-                    
-                    shortcut = findAbbreviationByName(r.name) || '';
-
-                    return `
                         <li data-id="${r.ref}" data-name="${r.name}">
                             <span class="dd-name">${r.name}</span>
                             <span class="dd-code-center">${shortcut ? `(${shortcut})` : ''}</span>
                             <span class="dd-id">${r.ref}</span>
-                        </li>
-                    `;
-                }).join('');
+                        </li>`;
+                    }).join('');
 
+                if (!didokResults.length && !apiHtml) {
+                    dropdown.innerHTML = groupHtml || '<li class="no-res">Keine Treffer</li>';
+                } else {
+                    dropdown.innerHTML = groupHtml + didokHtml + apiHtml;
+                }
                 dropdown.classList.remove('hidden');
             } catch (err) {
                 console.error("Suche fehlgeschlagen:", err);
