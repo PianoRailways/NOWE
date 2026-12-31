@@ -160,6 +160,7 @@ let WINDOW_RESULTS = []; // Ergebnisse pro Station, Grundlage für Früher/Spät
 let WINDOW_START   = null; // Startzeit (ms) der letzten Abfrage
 let pagingBusy   = false;
 let searchDebounce = null;
+let searchToken    = 0;
 let VIA_VISIBLE  = localStorage.getItem('via_visible') !== 'false'; // Standardmäßig sichtbar
 
 const REFRESH_MS = 120_000;
