@@ -8,11 +8,11 @@ window.groupedStations = {
     'Surcasti': ['Uors, Surcasti'],
     'Meschino': ['Miralago'],
     'Giarsun': ['Guarda'],
-    'Schlarigna': ['Celerina],
-    'Schlarigna Staz': ['Celerina Staz],
+    'Schlarigna': ['Celerina'],
+    'Schlarigna Staz': ['Celerina Staz'],
     'Casti': ['Tiefencastel'],
     'Chur Stadt': ['Chur Altstadt'],
-    'Rötörötörö': ['Litzirüti']
+    'Rötörötörö': ['Litzirüti'],
     //Pinus Dinger
     'Ins [Gleis 11]': ['Ins', 'Ins, Bahnhof'],
     'Zürich, Pass. Sihlquai': ['Zürich HB', 'Zürich, Sihlquai/HB'],
