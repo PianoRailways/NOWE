@@ -85,8 +85,8 @@ export function renderStopChain(state, { expandable = false, stopLabel = stopNam
         const noFormation = row.noFormation === true;
         const classes = [row.unplannedStop ? 'stop-unplanned' : '', row.cancelled ? 'stop-cancelled' : '', service ? 'service-name' : ''].filter(Boolean).join(' ');
         const formationHint = noFormation ? '<small class="no-formation-hint">Keine Formation (Halt entfällt?)</small>' : '';
-        // Wie in der Abfahrtstabelle: am letzten Halt kein Einstieg, am ersten kein Ausstieg, daher dort kein Hinweis.
-        const boardingHint = row.noBoardingAtStop && !isLast ? '<small class="no-stop">nur Aussteigen</small>' : row.noAlightingAtStop && !isFirst ? '<small class="no-stop">nur Einsteigen</small>' : '';
+        // Wie in der Abfahrtstabelle: SD = nur Aussteigen, SM = nur Einsteigen. Am letzten Halt kein Einstieg, am ersten kein Ausstieg.
+        const boardingHint = row.noBoardingAtStop && !isLast ? '<span class="badge badge--restrict">SD</span>' : row.noAlightingAtStop && !isFirst ? '<span class="badge badge--restrict">SM</span>' : '';
         const canExpand = expandable && !noFormation && row.fIdx !== undefined;
         return `${daySeparator}<section class="formation-stop ${isFirst ? 'formation-stop--first' : ''} ${isLast ? 'formation-stop--last' : ''} ${service ? 'is-service' : ''} ${canExpand ? 'is-expandable' : ''}" data-stop-index="${row.fIdx ?? ''}" data-trip-index="${row.tripIndex ?? index}" data-row-index="${index}">
             <${canExpand ? 'button' : 'div'} class="formation-stop-row ${row.cancelled ? 'stop-cancelled' : ''}" type="${canExpand ? 'button' : ''}" data-formation-index="${row.fIdx ?? ''}" ${canExpand ? '' : 'disabled'}>
