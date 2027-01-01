@@ -45,7 +45,7 @@
 .fp-trip-head .fp-dest-title { font-size: 1.05rem; font-weight: 600; }
 .fp-trip-head small { flex-basis: 100%; color: var(--text-dim); }
 .fp-back { padding: 6px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--board-row); color: var(--text-main); font: inherit; cursor: pointer; }
-.fp-trip-chain .formation-stop-row { grid-template-columns: 86px 24px minmax(0, 1fr) auto auto; cursor: pointer; }
+.fp-trip-chain .formation-stop-row { cursor: pointer; }
 .fp-trip-chain .formation-stop.fp-here .stop-name { font-weight: 700; }
 .fp-trip-chain .no-stop { color: var(--text-dim); }
 

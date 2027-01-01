@@ -152,6 +152,7 @@
 
 /* Abfahrts- und Ankunftstafel: Perlschnur in der aufgeklappten Zeile */
 .stop-chain--board { --chain-bg: var(--chain-row-bg, var(--board-alt)); padding: 4px 0; background: none; }
+.stop-chain--board .formation-stop-row { grid-template-columns: 86px 24px minmax(0, 1fr) auto auto; }
 .stop-chain--board .formation-stop-row,
 .stop-chain--board .time-row { cursor: default; }
 .stop-chain--board .formation-stop.chain-clickable .formation-stop-row { cursor: pointer; }
