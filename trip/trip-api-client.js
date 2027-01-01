@@ -277,6 +277,8 @@ function parseTripInfoResponse(xmlString, swissJourneyId, operatingDay) {
         const isRequestStop = c.getElementsByTagName('RequestStop')[0]?.textContent === 'true';
         const unplannedStop = c.getElementsByTagName('UnplannedStop')[0]?.textContent?.trim().toLowerCase() === 'true';
         const cancelled = c.getElementsByTagName('NotServicedStop')[0]?.textContent?.trim().toLowerCase() === 'true';
+        const noBoardingAtStop = c.getElementsByTagName('NoBoardingAtStop')[0]?.textContent?.trim().toLowerCase() === 'true';
+        const noAlightingAtStop = c.getElementsByTagName('NoAlightingAtStop')[0]?.textContent?.trim().toLowerCase() === 'true';
 
         stops.push({
             name,
@@ -289,6 +291,8 @@ function parseTripInfoResponse(xmlString, swissJourneyId, operatingDay) {
             requestStop:    isRequestStop,  // Halt auf Verlangen
             unplannedStop,
             cancelled,
+            noBoardingAtStop,   // nur Aussteigen
+            noAlightingAtStop,  // nur Einsteigen
             isThisCall: callData.isThisCall,  // Markiert den aktuellen Stop
             arrival: {
                 timetabled: arrTT  ? utcToLocalISO(arrTT)  : null,

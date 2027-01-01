@@ -109,6 +109,7 @@
 .badge--cancelled { background: var(--sbb-red); color: #fff; }
 .badge--service { background: #000; color: #aaa; }
 .badge--restrict { padding: 0; color: var(--text-dim); }
+.stop-chain .no-stop { display: block; color: var(--text-dim); }
 
 /* Gleis rechtsbündig, auf Höhe der ersten Zeile */
 .chain-quay {

@@ -85,12 +85,14 @@ export function renderStopChain(state, { expandable = false, stopLabel = stopNam
         const noFormation = row.noFormation === true;
         const classes = [row.unplannedStop ? 'stop-unplanned' : '', row.cancelled ? 'stop-cancelled' : '', service ? 'service-name' : ''].filter(Boolean).join(' ');
         const formationHint = noFormation ? '<small class="no-formation-hint">Keine Formation (Halt entfällt?)</small>' : '';
+        // Wie in der Abfahrtstabelle: am letzten Halt kein Einstieg, am ersten kein Ausstieg, daher dort kein Hinweis.
+        const boardingHint = row.noBoardingAtStop && !isLast ? '<small class="no-stop">nur Aussteigen</small>' : row.noAlightingAtStop && !isFirst ? '<small class="no-stop">nur Einsteigen</small>' : '';
         const canExpand = expandable && !noFormation && row.fIdx !== undefined;
         return `${daySeparator}<section class="formation-stop ${isFirst ? 'formation-stop--first' : ''} ${isLast ? 'formation-stop--last' : ''} ${service ? 'is-service' : ''} ${canExpand ? 'is-expandable' : ''}" data-stop-index="${row.fIdx ?? ''}" data-trip-index="${row.tripIndex ?? index}" data-row-index="${index}">
             <${canExpand ? 'button' : 'div'} class="formation-stop-row ${row.cancelled ? 'stop-cancelled' : ''}" type="${canExpand ? 'button' : ''}" data-formation-index="${row.fIdx ?? ''}" ${canExpand ? '' : 'disabled'}>
                 <span class="chain-times">${times}</span>
                 <span class="chain-marker"><span class="chain-dot"></span></span>
-                <span class="chain-stop-text"><a class="${classes}" href="${stopLink}">${name}</a>${row.cancelled ? '<small class="stop-cancelled">Halt entfällt</small>' : ''}${formationHint}${accessIcon(row.accessibility)}${row.requestStop ? '<span class="request-stop-badge">HaV</span>' : ''}</span>
+                <span class="chain-stop-text"><a class="${classes}" href="${stopLink}">${name}</a>${row.cancelled ? '<small class="stop-cancelled">Halt entfällt</small>' : ''}${boardingHint}${formationHint}${accessIcon(row.accessibility)}${row.requestStop ? '<span class="request-stop-badge">HaV</span>' : ''}</span>
                 <span class="chain-quay">${quay}</span>
                 ${canExpand ? '<span class="stop-arrow" aria-hidden="true">›</span>' : '<span></span>'}
             </${canExpand ? 'button' : 'div'}>
