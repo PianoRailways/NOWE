@@ -4,7 +4,6 @@ import { formatCountdown, parseCountdownTime, formatZurichDateTime, isCountdownD
 import { initHeaderHeight, blockZoom } from '../shared/header.js';
 import { windowFirst, nextWindowStart, loadEarlierWindow, scrollToAnchor } from '../shared/board-paging.js';
 import { renderBoardChain } from '../shared/chain-board.js';
-import { applyTripFlags } from '../shared/trip-flags.js';
 import { getLineType } from '../shared/line-type.js';
 import { hasFormationSupport as hasOperatorFormation, evuFromOperatorRef } from '../shared/formation-operators.js';
 
@@ -486,9 +485,6 @@ function platformHeader(deps) {
     return hasEdge ? 'Kante' : 'Gleis';
 }
 
-// Abfahrten der aktuell gerenderten Tafel, nach data-index sortiert (für das Nachladen der Halt-Flags)
-let BOARD_DEPS = [];
-
 function renderBoard(departures) {
 	//console.log("Sichtbare Stationen:", departures.map(d => d.stopName));
     // 1. Filtern der Abfahrten (Unterstützt Multi-Select Sets)
@@ -497,7 +493,6 @@ function renderBoard(departures) {
     	? departures
     	: departures.filter(d => ACTIVE_CAT.has(getCategory(d))); // ← Ganzes Objekt übergeben!
     
-    BOARD_DEPS = visible;
     const board = DOM.board();
     if (!board) return;
     updateBoardControls(visible.length > 0, Boolean(STOP_ID));
@@ -670,7 +665,7 @@ function renderBoard(departures) {
 
     // Event-Listener
     document.querySelectorAll('.dep-row').forEach(row => {
-        row.addEventListener('click', async () => {
+        row.addEventListener('click', () => {
             const idx = row.dataset.index;
             const chainRow = document.getElementById(`chain-${idx}`);
             const isOpen = chainRow.style.display !== 'none';
@@ -679,15 +674,6 @@ function renderBoard(departures) {
             if (!isOpen) {
                 chainRow.style.display = 'table-row';
                 row.classList.add('active');
-                const dep = BOARD_DEPS[idx];
-                if (dep && !dep.tripFlagsApplied) {
-                    const operatingDay = dep.timetabledIso ? dep.timetabledIso.slice(0, 10) : QUERY_DATE;
-                    await applyTripFlags(dep, operatingDay);
-                    if (dep.tripFlagsApplied && chainRow.style.display !== 'none') {
-                        chainRow.querySelector('td').innerHTML = buildChain(dep);
-                        bindChainClicks(chainRow);
-                    }
-                }
             }
         });
 
@@ -713,11 +699,7 @@ function renderBoard(departures) {
         });
     });
 
-    bindChainClicks(document);
-}
-
-function bindChainClicks(root) {
-    root.querySelectorAll('.chain-clickable').forEach(el => {
+    document.querySelectorAll('.chain-clickable').forEach(el => {
         el.addEventListener('click', e => {
             e.stopPropagation();
             const stopRef = el.dataset.stopRef;
